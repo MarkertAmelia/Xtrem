@@ -605,7 +605,7 @@ function xDone() {
   saveQueue(); S.xSent = null; closeSheet(); render(); toast(n ? 'Super, tout est sauvegardé dans Claude.' : 'C’est noté.');
 }
 function xPaste() {
-  openSheet(`<div class="row between"><h3>${IS_APP ? 'Coller depuis Claude' : 'Coller depuis l’appli'}</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">Touche la case, puis « Coller ». Rien n’est effacé : ce que tu as déjà est gardé.</p><textarea id="xin" style="height:110px;font-size:16px" placeholder="Colle ici"></textarea><button class="btn pri" data-act="xgo">Ajouter mes données</button><label class="btn sec" style="text-align:center">Choisir un fichier<input id="xfilein" type="file" accept=".json,application/json,text/plain" style="display:none"></label></div>`);
+  openSheet(`<div class="row between"><h3>${IS_APP ? 'Coller depuis Claude' : 'Coller depuis l’appli'}</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">Touche la case, puis « Coller ». Rien n’est effacé : ce que tu as déjà est gardé.</p><textarea id="xin" style="height:110px;font-size:16px" placeholder="Colle ici"></textarea><button class="btn pri" data-act="xgo">Ajouter mes données</button><label class="btn sec" style="text-align:center">Choisir un fichier<input id="xfilein" type="file" style="display:none"></label></div>`);
   navigator.clipboard?.readText?.().then(t => { const a = $('#xin'); if (a && !a.value && t && t.includes('"Xtrem"')) a.value = t; }).catch(() => {});
 }
 function xGo(txt) {
