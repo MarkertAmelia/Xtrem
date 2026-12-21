@@ -608,6 +608,20 @@ function xPaste() {
   openSheet(`<div class="row between"><h3>${IS_APP ? 'Coller depuis Claude' : 'Coller depuis l’appli'}</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">Touche la case, puis « Coller ». Rien n’est effacé : ce que tu as déjà est gardé.</p><textarea id="xin" style="height:110px;font-size:16px" placeholder="Colle ici"></textarea><button class="btn pri" data-act="xgo">Ajouter mes données</button><label class="btn sec" style="text-align:center">Choisir un fichier<input id="xfilein" type="file" style="display:none"></label></div>`);
   navigator.clipboard?.readText?.().then(t => { const a = $('#xin'); if (a && !a.value && t && t.includes('"Xtrem"')) a.value = t; }).catch(() => {});
 }
+async function xCodeImport() {
+  const code = ($('#xcode')?.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length < 8) { toast('Vérifie le code, il est un peu court.'); return; }
+  toast('Import en cours…');
+  try {
+    const r = await fetch('donnees.enc?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('net');
+    const e = await r.json(), b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.s), iterations: e.n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    let txt;
+    try { txt = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.i) }, key, b64(e.d))); } catch (x) { toast('Ce code ne marche pas. Vérifie-le et réessaie.'); return; }
+    xGo(txt);
+  } catch (x) { toast('Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
+}
 function xGo(txt) {
   let n;
   try { n = applyTransfer(JSON.parse(String(txt || '').trim())); } catch (e) { toast('Ce texte ne vient pas de Xtrem. Recopie-le et réessaie.'); return; }
@@ -840,7 +854,7 @@ function viewToday() {
   const greet = (hr < 12 ? 'Bonjour' : hr < 18 ? 'Coucou' : 'Bonsoir') + (ME_NAME ? ' ' + ME_NAME : '');
   const sub = planned.has(t) && !doneDays.has(t) ? 'Une séance est prévue aujourd’hui.' : doneDays.has(t) ? 'Séance faite aujourd’hui. Bravo.' : np ? 'Prochaine séance prévue ' + parseYmd(np).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }) + '.' : 'Le sport, à ton rythme.';
   let h = `<section class="band"><div class="row" style="justify-content:flex-end"><span class="sync" id="sync"></span></div>${ART}<p style="opacity:.75;text-transform:capitalize;margin-top:14px">${esc(fmtLong(t))}</p><h1 style="margin:6px 0 8px">${greet}</h1><p style="opacity:.85;max-width:60%">${esc(sub)}</p></section>`;
-  if (IS_APP && !ss.length) h += `<div class="lift"><span class="sm soft">Bienvenue sur ton iPhone</span><h2>Récupère ton historique</h2><p class="soft sm">1. Ouvre Xtrem dans Claude, onglet Progrès, « Passer mes données » puis « Copier pour l’appli iPhone ».<br>2. Reviens ici et touche le bouton.</p><button class="btn pri full" data-act="xpaste">Coller mes données</button></div>`;
+  if (IS_APP && !ss.length) h += `<div class="lift"><span class="sm soft">Bienvenue sur ton iPhone</span><h2>Récupère ton historique</h2><p class="soft sm">Touche le bouton et choisis le fichier xtrem-donnees que Claude t’a envoyé.</p><label class="btn pri full" style="text-align:center;margin-top:10px">Choisir le fichier<input id="xfilein" type="file" style="display:none"></label><button class="btn sec full" data-act="xpaste" style="margin-top:6px">Coller le texte à la place</button></div>`;
   if (S.live) {
     h += `<div class="lift"><span class="sm soft">Séance en cours</span><h2>${esc(S.live.programName)}</h2><button class="btn pri full" data-act="resume">Reprendre</button></div>`;
   } else if (sug) {
@@ -1308,6 +1322,7 @@ function onClick(ev) {
     case 'xcopy': xCopy(); break;
     case 'xpaste': xPaste(); break;
     case 'xgo': xGo($('#xin')?.value); break;
+    case 'xcodego': xCodeImport(); break;
     case 'xdone': xDone(); break;
     case 'xfile': exportData('json'); break;
     case 'wrapme': savePlan({ ...plan(), recapSeen: b.dataset.v }); S.recapPre = b.dataset.v; render(); wrapOpen(b.dataset.v); break;
