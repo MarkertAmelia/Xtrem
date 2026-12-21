@@ -355,6 +355,23 @@ function suggested() {
   return ps[(i + 1) % ps.length];
 }
 
+/* ---------- confettis (records) ---------- */
+function confetti() {
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; } catch (e) {}
+  document.getElementById('confetti')?.remove();
+  const cv = document.createElement('canvas'); cv.id = 'confetti'; cv.setAttribute('aria-hidden', 'true');
+  cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999';
+  document.body.appendChild(cv);
+  const dpr = Math.min(2, devicePixelRatio || 1), W = innerWidth, H = innerHeight; cv.width = W * dpr; cv.height = H * dpr;
+  const g = cv.getContext('2d'); g.scale(dpr, dpr);
+  const probe = document.createElement('i'); document.body.appendChild(probe); const cols = ['--c0', '--c1', '--c2', '--c3', '--hi'].map(v => { probe.style.color = 'var(' + v + ')'; return getComputedStyle(probe).color; }).filter(c => c && c !== 'rgb(0, 0, 0)'); probe.remove();
+  const P = [...Array(150)].map(() => ({ x: Math.random() * W, y: -20 - Math.random() * H * .6, w: 6 + Math.random() * 6, h: 9 + Math.random() * 8, vy: 2.2 + Math.random() * 3, vx: -1 + Math.random() * 2, r: Math.random() * 6.3, vr: -.2 + Math.random() * .4, sw: Math.random() * 6.3, c: cols[Math.floor(Math.random() * cols.length)] || '#F26A1B', round: Math.random() < .3 }));
+  const t0 = performance.now(), D = 2800;
+  (function f(t) { const k = t - t0; g.clearRect(0, 0, W, H); g.globalAlpha = k > D - 600 ? Math.max(0, (D - k) / 600) : 1;
+    P.forEach(p => { p.y += p.vy; p.sw += .05; p.x += p.vx + Math.sin(p.sw) * .8; p.r += p.vr; g.save(); g.translate(p.x, p.y); g.rotate(p.r); g.fillStyle = p.c;
+      if (p.round) { g.beginPath(); g.arc(0, 0, p.w / 2, 0, 6.3); g.fill(); } else g.fillRect(-p.w / 2, -p.h / 2, p.w, p.h * Math.abs(Math.cos(p.sw))); g.restore(); });
+    if (k < D) requestAnimationFrame(f); else cv.remove(); })(t0);
+}
 /* ---------- toasts & sheets ---------- */
 let tt = null;
 function toast(msg) { const l = $('#layer'); l.querySelector('.toast')?.remove(); const d = document.createElement('div'); d.className = 'toast'; d.setAttribute('role', 'status'); d.textContent = msg; l.appendChild(d); clearTimeout(tt); tt = setTimeout(() => d.remove(), 3200); }
@@ -693,7 +710,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '5841397813';
+const APP_VER = '777dd67e45';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1366,6 +1383,17 @@ function footer(inner) {
   f.innerHTML = `<div class="in2"><div id="timer"></div>${inner}</div>`; tick();
 }
 const liveChanged = () => { const L = S.live, p = L && pOf(L.programId); return !!p && !L.short && (p.items || []).map(i => i.exId).join() !== L.exercises.map(e => e.exId).join(); };
+function finishWins(L, recs) {
+  const lab = t => `<span class="xs" style="text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--pc)">${t}</span>`;
+  const rl = [...recs.map(r => [r.n, fmtKg(r.kg) + ' kg']), ...(L.records || []).filter(r => r.reps).map(r => [r.n, r.reps + ' reps à ' + fmtKg(r.kg) + ' kg'])];
+  const gl = []; const seen = new Set();
+  L.exercises.forEach(e => { if (seen.has(e.exId)) return; seen.add(e.exId); const g = itemGoal(L.programId, e.exId); if (!g || g.metric !== 'kg' || g.to == null) return;
+    const m = Math.max(...e.sets.filter(t => t.done && t.kg != null).map(t => t.kg), -1); if (m < 0) return;
+    const left = Math.round((g.to - m) * 10) / 10, pct = Math.max(0, Math.min(1, g.to - g.from ? (m - g.from) / (g.to - g.from) : 1));
+    gl.push(`<div class="stack" style="gap:4px"><div class="row between" style="gap:10px"><b class="sm">${esc(e.name)}</b><span class="sm" style="font-weight:700">${left <= 0 ? 'objectif atteint' : 'plus que ' + fmtKg(left) + ' kg'}</span></div><div class="bar" style="height:6px"><i style="width:${Math.round(pct * 100)}%;height:6px;background:var(--pc)"></i></div><span class="xs soft">${fmtKg(m)} kg aujourd’hui · objectif ${esc(g.txt)}</span></div>`); });
+  if (!rl.length && !gl.length) return '';
+  return `<div class="card stack" style="gap:14px;--pc:${pcol(L.programId)};border-top:4px solid var(--pc)">${rl.length ? `<div class="stack" style="gap:6px">${lab(rl.length > 1 ? 'Tes records du jour' : 'Ton record du jour')}${rl.map(([n, v]) => `<div class="row between" style="gap:10px"><b>${esc(n)}</b><span style="font-weight:800;color:var(--pc)">${esc(v)}</span></div>`).join('')}</div>` : ''}${gl.length ? `<div class="stack" style="gap:10px">${lab('Tes objectifs de fin mars')}${gl.join('')}</div>` : ''}</div>`;
+}
 function finishHtml() {
   const L = S.live, mins = Math.round((Date.now() - L.startedAt) / 60000);
   const done = L.exercises.flatMap(e => e.sets.filter(t => t.done));
@@ -1373,13 +1401,13 @@ function finishHtml() {
   const recs = L.exercises.map(e => { const m = Math.max(...e.sets.filter(t => t.done && t.kg != null).map(t => t.kg), -1); return e.best != null && m > e.best ? { n: e.name, kg: m } : null; }).filter(Boolean);
   return `<div class="in"><div class="row between"><button class="iconbtn" data-act="unfinish" aria-label="Retour à la séance">${ICON.back}</button><span></span></div>
   <h1>Bravo, séance faite.</h1>
-  <div class="grid3"><div class="stat"><b>${mins}</b><span class="sm soft">minutes</span></div><div class="stat"><b>${done.length}</b><span class="sm soft">séries</span></div><div class="stat"><b>${Math.round(vol).toLocaleString('fr-FR')}</b><span class="sm soft">kg soulevés</span></div></div>
-  ${recs.length || (L.records || []).some(r => r.reps) ? `<div class="note"><b>Nouveaux records :</b> ${[...recs.map(r => esc(r.n) + ' ' + fmtKg(r.kg) + ' kg'), ...(L.records || []).filter(r => r.reps).map(r => esc(r.n) + ' ' + r.reps + ' reps à ' + fmtKg(r.kg) + ' kg')].join(', ')}</div>` : ''}
+  <div class="grid2"><div class="stat"><b>${mins}</b><span class="sm soft">minutes</span></div><div class="stat"><b>${done.length}</b><span class="sm soft">séries</span></div></div>
+  ${finishWins(L, recs)}
   <div class="stack" style="gap:8px"><span class="sm soft" style="font-weight:600">Avec qui ?</span><div class="chips">${CONTEXTS.map(c => `<button data-act="ctx" data-v="${esc(c)}" aria-pressed="${L.context === c}">${esc(c)}</button>`).join('')}</div></div>
   <div class="stack" style="gap:8px"><span class="sm soft" style="font-weight:600">Comment tu t'es sentie ? <span style="font-weight:500">(facultatif)</span></span><div class="moods">${MOODS.map(([m, ic]) => `<button data-act="mood" data-v="${esc(m)}" aria-pressed="${L.mood === m}"><i>${ic}</i>${esc(m)}</button>`).join('')}</div></div>
   <label class="f">Un petit mot sur la séance (facultatif)<textarea data-f="L.conclusion" placeholder="Ce qui a été, ce qui était dur…">${esc(L.conclusion)}</textarea></label>
   ${liveChanged() ? `<div class="card stack" style="gap:6px"><label class="row sm" style="min-height:44px;gap:10px"><input type="checkbox" data-f="L.keep" ${L.keep ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--acc);flex:none"> <b>Garder ces changements pour les prochaines fois</b></label><span class="xs soft">Tu as changé les exercices aujourd'hui. Si tu ne coches pas, ta séance habituelle reste comme avant.</span></div>` : ''}
-  ${L.flex ? '<div class="note sm">Souplesse faite aujourd’hui 🤸</div>' : `<button class="btn ${L.adapt?.time >= 75 ? 'pri' : 'sec'} full" data-act="flex" data-k="${flexKind()}">+ 10 min de souplesse · ${FLEXS[flexKind()][0].toLowerCase()} (si tu en as envie)</button>`}
+  ${L.flex ? '<div class="note sm">Souplesse faite aujourd’hui</div>' : `<button class="btn ${L.adapt?.time >= 75 ? 'pri' : 'sec'} full" data-act="flex" data-k="${flexKind()}">+ 10 min de souplesse · ${FLEXS[flexKind()][0].toLowerCase()} (si tu en as envie)</button>`}
   <button class="btn pri full" data-act="save">Enregistrer la séance</button>
   <button class="link soft" data-act="unfinish" style="align-self:center">Revenir à la séance</button></div>`;
 }
@@ -1545,8 +1573,8 @@ function onClick(ev) {
       if (t.done) { e.skipped = false; click();
         const prevBest = Math.max(e.best ?? -1, ...L.exercises.filter(x => x.exId === e.exId).flatMap(x => x.sets.filter((s, k) => s.done && s !== t).map(s => s.kg ?? -1)));
         const pr = e.repsAt && t.kg != null ? e.repsAt[t.kg] : null, sameNow = Math.max(0, ...e.sets.filter(s => s.done && s !== t && s.kg === t.kg).map(s => s.reps || 0));
-        if (e.best != null && t.kg != null && t.kg > prevBest) { toast('Nouveau record : ' + e.name + ' à ' + fmtKg(t.kg) + ' kg !'); (L.records ||= []).push({ exId: e.exId, n: e.name, kg: t.kg }); }
-        else if (pr != null && t.reps != null && t.reps > pr && t.reps > sameNow) { toast('Record de reps : ' + t.reps + ' reps à ' + fmtKg(t.kg) + ' kg !'); (L.records ||= []).push({ exId: e.exId, n: e.name, kg: t.kg, reps: t.reps }); } }
+        if (e.best != null && t.kg != null && t.kg > prevBest) { toast('Nouveau record : ' + e.name + ' à ' + fmtKg(t.kg) + ' kg !'); (L.records ||= []).push({ exId: e.exId, n: e.name, kg: t.kg }); confetti(); }
+        else if (pr != null && t.reps != null && t.reps > pr && t.reps > sameNow) { toast('Record de reps : ' + t.reps + ' reps à ' + fmtKg(t.kg) + ' kg !'); (L.records ||= []).push({ exId: e.exId, n: e.name, kg: t.kg, reps: t.reps }); confetti(); } }
       saveLive(); renderSession(); if (t.done) document.querySelectorAll(`.rc .ck[data-x="${xi}"][data-k="${b.dataset.k}"]`).forEach(c => c.closest('.rc')?.classList.add('just')); break; }
     case 'undo': if (S.undo) { S.live = JSON.parse(S.undo); S.undo = null; saveLive(); renderSession(); toast('Action annulée.'); } break;
     case 'kgm': { pushUndo(); const e = L.exercises[+b.dataset.x], cur = e.sets[0]?.kg ?? 0, st = kgStep(e), v = Math.max(0, Math.round((cur + st * +b.dataset.d) / st) * st); e.sets.forEach(t => { if (!t.done) t.kg = v; }); if (e.sets.every(t => t.done)) e.sets.forEach(t => t.kg = v); saveLive(); renderSession(); break; }
@@ -1562,7 +1590,7 @@ function onClick(ev) {
     case 'skip': { pushUndo(); const e = L.exercises[L.idx]; e.skipped = !e.skipped; saveLive(); if (e.skipped && L.exercises[L.idx + 1]) { L.idx++; scrollTop(); } renderSession(); break; }
     case 'next': L.idx = Math.min(L.idx + 1, L.exercises.length - 1); saveLive(); renderSession(); scrollTop(); break;
     case 'prev': L.idx = Math.max(L.idx - 1, 0); saveLive(); renderSession(); scrollTop(); break;
-    case 'finish': L.finishing = true; saveLive(); renderSession(); scrollTop(); break;
+    case 'finish': L.finishing = true; saveLive(); renderSession(); scrollTop(); if ((L.records || []).length || L.exercises.some(e => e.best != null && e.sets.some(t => t.done && t.kg != null && t.kg > e.best))) setTimeout(confetti, 250); break;
     case 'unfinish': L.finishing = false; saveLive(); renderSession(); break;
     case 'ctx': L.context = L.context === b.dataset.v ? '' : b.dataset.v; saveLive(); renderSession(); break;
     case 'save': saveSession(); break;
