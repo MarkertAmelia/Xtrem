@@ -6,7 +6,7 @@
 <title>Xtrem</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#FAFAF8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1411" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#FAFAF8" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Xtrem">
@@ -14,13 +14,13 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>@font-face{font-family:'Manrope';font-style:normal;font-weight:400 800;font-display:swap;src:url(manrope.woff2) format('woff2')}</style>
 <style>
-:root{color-scheme:light dark;
+:root{color-scheme:light;
 --bg:light-dark(#FAFAF8,#0F1411);--card:light-dark(#FFFFFF,#171E1A);--ink:light-dark(#16201A,#EDF1EE);
 --soft:light-dark(#5A655E,#9DA9A1);--line:light-dark(#E4E7E3,#26302A);--acc:light-dark(#1E3A2C,#C8D8CC);
 --accInk:light-dark(#FFFFFF,#0F1411);--hi:light-dark(#A0553C,#E3A790);--hiBg:light-dark(#F6ECE7,#2A211C);
 --done:light-dark(#EEF2EE,#1C2520);--plan:light-dark(#E9B9A4,#B9725A);--planInk:light-dark(#3B1F14,#FFF4EE);--field:light-dark(#F3F5F2,#1E2621);
---c0:light-dark(#1E3A2C,#9FC3AA);--c1:light-dark(#3F5D78,#9DB8D2);--c2:light-dark(#B4664B,#E3A790);--c3:light-dark(#9A7A2E,#D9BE78)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+--c0:light-dark(#E0457B,#F57EA7);--c1:light-dark(#F26A1B,#FF9150);--c2:light-dark(#7B3FE4,#AE8FF7);--c3:light-dark(#1F6FE5,#72A9FF)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Manrope,system-ui,-apple-system,sans-serif;overflow-x:clip}
@@ -693,7 +693,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '74d4e32247';
+const APP_VER = '5841397813';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1090,7 +1090,7 @@ function histCard(s) {
     return `<div class="hx"><span><b>${esc(e.name)}</b><i>${esc(t || (e.skipped ? 'pas fait' : '–'))}</i></span>${e.feel || sh ? `<p>${e.feel ? `<em class="fl ${feelCls(e.feel)}">${esc(e.feel)}</em>` : ''}${sh ? `<q>${esc(nt)}</q>` : ''}</p>` : ''}</div>`; }).join('');
   const quickOnly = s.quick && (s.exercises || []).every(e => e.skipped);
   const c = s.conclusion || '';
-  return `<button class="hs" style="--pc:${pcol(s.programId)}" data-act="openses" data-id="${esc(s.id)}"><span class="row between" style="align-items:flex-start;gap:8px"><span><b style="font-size:17px">${esc(pOf(s.programId)?.name || s.programName)}</b><br><span class="sm soft" style="text-transform:capitalize">${esc(fmtLong(s.date))}${s.context ? ' · ' + esc(s.context) : ''}</span></span>${s.mood ? `<span class="mood">${moodIc(s.mood)} ${esc(s.mood)}</span>` : ''}</span>${s.label ? `<span class="xs soft">${esc(s.label)}</span>` : ''}${quickOnly ? '<span class="sm soft">Faite · détail pas noté (touche pour l’ajouter)</span>' : `<span class="lines">${lines}</span>`}${c ? `<span class="sm soft" style="font-style:italic">« ${esc(c.slice(0, 140))}${c.length > 140 ? '…' : ''} »</span>` : ''}</button>`;
+  return `<button class="hs" style="--pc:${pcol(s.programId)}" data-act="openses" data-id="${esc(s.id)}"><span class="row between" style="align-items:flex-start;gap:8px"><span><b style="font-size:17px;color:var(--pc)">${esc(pOf(s.programId)?.name || s.programName)}</b><br><span class="sm soft" style="text-transform:capitalize">${esc(fmtLong(s.date))}${s.context ? ' · ' + esc(s.context) : ''}</span></span>${s.mood ? `<span class="mood">${moodIc(s.mood)} ${esc(s.mood)}</span>` : ''}</span>${s.label ? `<span class="xs soft">${esc(s.label)}</span>` : ''}${quickOnly ? '<span class="sm soft">Faite · détail pas noté (touche pour l’ajouter)</span>' : `<span class="lines">${lines}</span>`}${c ? `<span class="sm soft" style="font-style:italic">« ${esc(c.slice(0, 140))}${c.length > 140 ? '…' : ''} »</span>` : ''}</button>`;
 }
 function calHtml() {
   const now = new Date(); if (S.calY == null) { S.calY = now.getFullYear(); S.calM = now.getMonth(); }
