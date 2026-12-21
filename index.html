@@ -622,6 +622,21 @@ async function xCodeImport() {
     xGo(txt);
   } catch (x) { toast('Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
 }
+function prSheet(id, i) {
+  const ex = S.data.exercises[id] || {}, r = i >= 0 ? (ex.pastPR || [])[i] || {} : {};
+  S.prEd = { id, i };
+  openSheet(`<div class="row between"><h3>Record d’avant</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">${esc(exName(id))}${ex.unit === 'hand' ? ' · charge par main' : ''}. Pour un record que tu n’avais pas noté : il s’affiche à part, ton historique ne change pas.</p><label class="sm">Charge (kg)<input id="prkg" class="t" inputmode="decimal" value="${r.kg != null ? fmtKg(r.kg) : ''}"></label><label class="sm">Répétitions<input id="prreps" class="t" inputmode="numeric" value="${r.reps ?? ''}"></label><label class="sm">Quand (ex. 2023, été 2024)<input id="prwhen" class="t" value="${esc(r.when || '')}"></label><button class="btn pri" data-act="prsave">Enregistrer</button>${i >= 0 ? '<button class="btn sec" data-act="prdel">Retirer ce record</button>' : ''}</div>`);
+}
+function prSave(remove) {
+  const { id, i } = S.prEd || {}; if (!id) return;
+  const ex = structuredClone(S.data.exercises[id] || {}), list = ex.pastPR ? [...ex.pastPR] : [];
+  if (remove) { if (i >= 0) list.splice(i, 1); }
+  else { const kg = num($('#prkg')?.value); if (kg == null) { toast('Indique la charge.'); return; }
+    const reps = parseInt($('#prreps')?.value, 10), r = { kg, reps: isNaN(reps) ? null : reps, when: ($('#prwhen')?.value || '').trim() };
+    if (i >= 0) list[i] = r; else list.push(r); }
+  ex.pastPR = list; if (!list.length) delete ex.pastPR;
+  put('exercises', id, ex); closeSheet(); render(); toast(remove ? 'Record retiré.' : 'Record enregistré.');
+}
 function xGo(txt) {
   let n;
   const raw = String(txt || '');
@@ -1135,6 +1150,8 @@ function progDetail(id) {
     h += `<div class="stats" style="margin-bottom:10px"><div class="card"><b>${fmtKg(st.first.v)}</b><span class="xs soft">kg la 1re fois<br>${esc(fmtDay(st.first.d))} ${st.first.d.slice(0, 4)}</span></div><div class="card"><b>${fmtKg(st.last.v)}</b><span class="xs soft">kg aujourd'hui<br>${esc(fmtDay(st.last.d))}</span></div><div class="card"><b class="${st.d > 0 ? 'up' : st.d < 0 ? 'down' : ''}">${sign(st.d)}</b><span class="xs soft">kg${st.pct != null ? ' · ' + (st.pct > 0 ? '+' : '') + st.pct + ' %' : ''}</span></div></div>`;
     h += `<div class="stats" style="margin-bottom:14px"><div class="card"><b>${fmtKg(st.best.kg)}</b><span class="xs soft">kg meilleure perf${st.best.reps ? '<br>× ' + st.best.reps + ' reps' : ''}</span></div><div class="card"><b class="${st.month > 0 ? 'up' : ''}">${st.month == null ? '–' : sign(st.month)}</b><span class="xs soft">kg sur le dernier mois</span></div><div class="card"><b>${all.length}</b><span class="xs soft">fois au total</span></div></div>`;
   }
+  const pr = ex.pastPR || [], per1 = ex.unit === 'hand' ? ' par main' : ex.unit === 'side' ? ' par côté' : '';
+  if (pr.length) h += `<div class="card stack" style="gap:4px;margin-bottom:14px"><span class="sm soft" style="font-weight:600">Records d’avant (de mémoire)</span>${pr.map((r, i) => `<button data-act="predit" data-id="${esc(id)}" data-x="${i}" class="row between" style="border:0;background:none;padding:6px 0;width:100%;text-align:left;color:inherit"><span><b>${fmtKg(r.kg)} kg</b>${per1}${r.reps ? ' × ' + r.reps + ' rep' + (r.reps > 1 ? 's' : '') : ''}</span><span class="xs soft">${esc(r.when || '')}</span></button>`).join('')}</div>`;
   const per = S.pper || 'all', days = PERIODS.find(p => p[0] === per)[2];
   let sr = st.sr || []; if (days) { const c = new Date(); c.setDate(c.getDate() - days); const cc = ymd(c); sr = sr.filter(x => x.d >= cc); }
   if ((st.sr || []).length > 1) {
@@ -1146,7 +1163,7 @@ function progDetail(id) {
   } else if (!(st.sr || []).length && all.length) h += `<div class="note sm">Pas de charge en kg pour cet exercice : ta progression se lit dans l'historique ci-dessous.</div>`;
   h += `<p class="sect">Toutes les fois (${all.length})</p>`;
   h += all.length ? `<div class="card" style="padding:0">${all.map(e => `<button class="hrow" style="width:100%;text-align:left" data-act="openses" data-id="${esc(e.sid)}"><span class="row between" style="gap:8px"><b>${esc(fmtDay(e.date))} ${e.date.slice(0, 4)}</b><span class="xs soft row" style="gap:6px"><span class="pdot" style="--pc:${pcol(e.pid)}"></span>${esc(pshort(e.pid))}</span></span><span class="sm">${esc(setsTxt(e) || (e.skipped ? 'Pas fait' : '–'))}${e.feel ? ' · ' + esc(e.feel.toLowerCase()) : ''}</span>${e.note ? `<span class="xs soft">${esc(e.note)}</span>` : ''}</button>`).join('')}</div>` : `<div class="empty">Pas encore fait.</div>`;
-  h += `<div style="margin-top:14px;text-align:center"><button class="link" data-act="openex" data-id="${esc(id)}">Voir la fiche et les conseils</button></div>`;
+  h += `<div style="margin-top:14px;text-align:center"><button class="link" data-act="openex" data-id="${esc(id)}">Voir la fiche et les conseils</button></div><div style="margin-top:8px;text-align:center"><button class="link" data-act="predit" data-id="${esc(id)}" data-x="-1">Ajouter un record d’avant (pas noté)</button></div>`;
   return h;
 }
 /* ---------- session ---------- */
@@ -1331,6 +1348,9 @@ function onClick(ev) {
     case 'xpaste': xPaste(); break;
     case 'xgo': xGo($('#xin')?.value); break;
     case 'xcodego': xCodeImport(); break;
+    case 'predit': prSheet(b.dataset.id, +b.dataset.x); break;
+    case 'prsave': prSave(false); break;
+    case 'prdel': prSave(true); break;
     case 'xdone': xDone(); break;
     case 'xfile': exportData('json'); break;
     case 'wrapme': savePlan({ ...plan(), recapSeen: b.dataset.v }); S.recapPre = b.dataset.v; render(); wrapOpen(b.dataset.v); break;
