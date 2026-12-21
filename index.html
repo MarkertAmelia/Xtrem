@@ -624,7 +624,15 @@ async function xCodeImport() {
 }
 function xGo(txt) {
   let n;
-  try { n = applyTransfer(JSON.parse(String(txt || '').trim())); } catch (e) { toast('Ce texte ne vient pas de Xtrem. Recopie-le et réessaie.'); return; }
+  const raw = String(txt || '');
+  const tries = [raw.replace(/^\uFEFF/, '').trim()];
+  const i = raw.indexOf('{"app"'), j = raw.lastIndexOf('}');
+  if (i >= 0 && j > i) tries.push(raw.slice(i, j + 1));
+  const k = raw.indexOf('{'); if (k >= 0 && j > k) tries.push(raw.slice(k, j + 1));
+  if (i >= 0 && raw.includes('&quot;')) { const d = document.createElement('textarea'); d.innerHTML = raw; const t = d.value, a = t.indexOf('{"app"'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) tries.push(t.slice(a, b + 1)); }
+  let p = null; for (const t of tries) { try { const o = JSON.parse(t); if (o && o.app === 'Xtrem') { p = o; break; } } catch (e) {} }
+  if (!p) { openSheet(`<div class="row between"><h3>Fichier pas reconnu</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">Fais une capture de cet écran et envoie-la à Claude.</p><p class="xs soft" style="word-break:break-all">Taille : ${raw.length} · début : ${esc(raw.slice(0, 160))}</p><p class="xs soft" style="word-break:break-all">fin : ${esc(raw.slice(-80))}</p></div>`); return; }
+  try { n = applyTransfer(p); } catch (e) { toast('Import impossible : ' + (e?.message || e)); return; }
   closeSheet(); render(); syncUI();
   toast(n ? n + ' élément' + (n > 1 ? 's' : '') + ' ajouté' + (n > 1 ? 's' : '') + ' ou mis à jour.' : 'Tout était déjà à jour.');
 }
