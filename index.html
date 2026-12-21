@@ -608,20 +608,43 @@ function xPaste() {
   openSheet(`<div class="row between"><h3>${IS_APP ? 'Coller depuis Claude' : 'Coller depuis l’appli'}</h3><button class="iconbtn" data-act="closesheet" aria-label="Fermer">${ICON.close}</button></div><div class="stack"><p class="sm soft">Touche la case, puis « Coller ». Rien n’est effacé : ce que tu as déjà est gardé.</p><textarea id="xin" style="height:110px;font-size:16px" placeholder="Colle ici"></textarea><button class="btn pri" data-act="xgo">Ajouter mes données</button><label class="btn sec" style="text-align:center">Choisir un fichier<input id="xfilein" type="file" style="display:none"></label></div>`);
   navigator.clipboard?.readText?.().then(t => { const a = $('#xin'); if (a && !a.value && t && t.includes('"Xtrem"')) a.value = t; }).catch(() => {});
 }
+async function xDecrypt(url, code) {
+  const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('net');
+  const e = await r.json(), b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.s), iterations: e.n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.i) }, key, b64(e.d))); } catch (x) { const er = new Error('code'); er.code = 'code'; throw er; }
+}
+const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 async function xCodeImport() {
-  const code = ($('#xcode')?.value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const code = cleanCode($('#xcode')?.value);
   if (code.length < 8) { toast('Vérifie le code, il est un peu court.'); return; }
   toast('Import en cours…');
-  try {
-    const r = await fetch('donnees.enc?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('net');
-    const e = await r.json(), b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
-    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.s), iterations: e.n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
-    let txt;
-    try { txt = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.i) }, key, b64(e.d))); } catch (x) { toast('Ce code ne marche pas. Vérifie-le et réessaie.'); return; }
-    xGo(txt);
-  } catch (x) { toast('Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
+  try { const txt = await xDecrypt('donnees.enc', code); LS.set('xkey', code); xGo(txt); }
+  catch (x) { toast(x.code === 'code' ? 'Ce code ne marche pas. Vérifie-le et réessaie.' : 'Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
 }
+async function xKeySave() {
+  const code = cleanCode($('#xkeyin')?.value);
+  if (code.length < 8) { toast('Vérifie le code, il est un peu court.'); return; }
+  try { await xDecrypt('maj.enc', code); } catch (x) { if (x.code === 'code') { toast('Ce code ne marche pas. Vérifie-le et réessaie.'); return; } }
+  LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
+}
+/* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
+async function pullUpdates() {
+  const code = LS.get('xkey', null); if (!IS_APP || !code || S.pulling) return; S.pulling = true;
+  try {
+    const list = JSON.parse(await xDecrypt('maj.enc', code)).updates || [], done = LS.get('xapplied', []); const msgs = [];
+    for (const u of list) {
+      if (!u.id || done.includes(u.id)) continue;
+      for (const [path, fields] of Object.entries(u.merge || {})) { const i = path.indexOf('/'), c = path.slice(0, i), id = path.slice(i + 1); if (!COLS.includes(c)) continue; S.data[c][id] = { ...(S.data[c][id] || {}), ...fields }; }
+      for (const [path, v] of Object.entries(u.docs || {})) { const i = path.indexOf('/'), c = path.slice(0, i), id = path.slice(i + 1); if (!COLS.includes(c) || (path in S.queue)) continue; if (v === null) delete S.data[c][id]; else S.data[c][id] = v; }
+      done.push(u.id); if (u.msg) msgs.push(u.msg);
+    }
+    if (msgs.length) { saveMirror(); LS.set('xapplied', done); if (!(S.live && S.liveOpen) && !S.sheet) render(); toast('Mis à jour par Claude : ' + msgs.join(' · ')); }
+  } catch (e) {} finally { S.pulling = false; }
+}
+addEventListener('online', () => pullUpdates());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pullUpdates(); });
 function prSheet(id, i) {
   const ex = S.data.exercises[id] || {}, r = i >= 0 ? (ex.pastPR || [])[i] || {} : {};
   S.prEd = { id, i };
@@ -1108,7 +1131,7 @@ function viewProg2() {
   if (others.length) h += `<p class="sect">Autres exercices déjà faits</p><div class="list">${others.map(row).join('')}</div>`;
   if (!groups.length && !others.length) h += `<div class="empty">Ta progression apparaîtra après tes premières séances.</div>`;
   h += IS_APP
-    ? `<p class="sect">Claude</p><div class="card stack"><p class="sm soft">${pendingPaths().length ? pendingPaths().length + ' changement' + (pendingPaths().length > 1 ? 's' : '') + ' pas encore envoyé' + (pendingPaths().length > 1 ? 's' : '') + ' vers Claude.' : 'Tout est envoyé vers Claude.'}</p><button class="btn sec" data-act="xopen">Envoyer vers Claude / recevoir</button></div>`
+    ? (LS.get('xkey', null) ? '' : `<p class="sect">Mises à jour par Claude</p><div class="card stack"><p class="sm soft">Tape une dernière fois ton code : Claude pourra ensuite modifier tes données tout seul (records, corrections…), sans rien à faire de ton côté.</p><input id="xkeyin" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="text-transform:uppercase;letter-spacing:.08em"><button class="btn pri" data-act="xkeysave">Enregistrer le code</button></div>`) + `<p class="sect">Claude</p><div class="card stack"><p class="sm soft">${pendingPaths().length ? pendingPaths().length + ' changement' + (pendingPaths().length > 1 ? 's' : '') + ' pas encore envoyé' + (pendingPaths().length > 1 ? 's' : '') + ' vers Claude.' : 'Tout est envoyé vers Claude.'}</p><button class="btn sec" data-act="xopen">Envoyer vers Claude / recevoir</button></div>`
     : `<p class="sect">Appli iPhone</p><div class="card stack"><p class="sm soft">Remplis l’appli de ton écran d’accueil avec tout ton historique, ou récupère ici ce que tu y as fait.</p><button class="btn sec" data-act="xopen">Passer mes données</button></div>`;
   if (S.dl) h += `<p class="sect">Sauvegarde</p><div class="card stack"><p class="sm soft">${IS_APP ? 'Tes données sont gardées sur ton téléphone.' : 'Tes données sont déjà enregistrées automatiquement dans ton compte et sur ton téléphone.'} Pour une copie en plus, télécharge-les dans un fichier (iCloud, Mac…).</p>${Date.now() - LS.get('lastExport', 0) > 30 * 864e5 ? '<p class="xs" style="color:var(--hi)">Petite idée : ta dernière copie date de plus d’un mois.</p>' : ''}<button class="btn sec" data-act="export" data-k="csv">Tableau (ouvre avec Numbers ou Excel)</button><button class="btn sec" data-act="export" data-k="json">Sauvegarde complète</button></div>`;
   return h;
@@ -1348,6 +1371,7 @@ function onClick(ev) {
     case 'xpaste': xPaste(); break;
     case 'xgo': xGo($('#xin')?.value); break;
     case 'xcodego': xCodeImport(); break;
+    case 'xkeysave': xKeySave(); break;
     case 'predit': prSheet(b.dataset.id, +b.dataset.x); break;
     case 'prsave': prSave(false); break;
     case 'prdel': prSave(true); break;
@@ -1565,7 +1589,7 @@ function applySnap(col, snap) {
   const cl = window.claude; if (!cl?.use) {
     S.dl = { save: ({ filename, data }) => new Promise((res, rej) => { try { const b = new Blob([data], { type: filename.endsWith('.json') ? 'application/json' : filename.endsWith('.ics') ? 'text/calendar' : 'text/csv' }); const f = new File([b], filename, { type: b.type }); if (navigator.canShare?.({ files: [f] })) { navigator.share({ files: [f] }).then(res, e => e?.name === 'AbortError' ? rej({ code: 'declined' }) : rej(e)); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); res(); } catch (e) { rej(e); } }) };
     try { navigator.storage?.persist?.(); } catch (e) {}
-    syncUI(); render(); return;
+    syncUI(); render(); pullUpdates(); return;
   }
   cl.use('downloads').then(d => { S.dl = d; if (S.tab === 'prog' && !S.view && !(S.live && S.liveOpen) && !S.sheet) render(); }).catch(() => {});
   const db = await cl.use('db'); if (!db) { syncUI(); return; }
