@@ -19,7 +19,7 @@
 --soft:light-dark(#5A655E,#9DA9A1);--line:light-dark(#E4E7E3,#26302A);--acc:light-dark(#1E3A2C,#C8D8CC);
 --accInk:light-dark(#FFFFFF,#0F1411);--hi:light-dark(#A0553C,#E3A790);--hiBg:light-dark(#F6ECE7,#2A211C);
 --done:light-dark(#EEF2EE,#1C2520);--plan:light-dark(#E9B9A4,#B9725A);--planInk:light-dark(#3B1F14,#FFF4EE);--field:light-dark(#F3F5F2,#1E2621);
---c0:light-dark(#E0457B,#F57EA7);--c1:light-dark(#F26A1B,#FF9150);--c2:light-dark(#7B3FE4,#AE8FF7);--c3:light-dark(#1F6FE5,#72A9FF)}
+--c0:light-dark(#E0457B,#F57EA7);--c1:light-dark(#F26A1B,#FF9150);--c2:light-dark(#7B3FE4,#AE8FF7);--c3:light-dark(#1F6FE5,#72A9FF);--cy:#F2B705}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -175,6 +175,7 @@ input.t:focus,textarea:focus,select:focus{border-color:var(--acc);outline:none}
 .pc{border-radius:22px;background:var(--card);border:1px solid var(--line);overflow:hidden}
 .pc .ph{padding:16px 16px 12px;display:flex;flex-direction:column;gap:4px;border-top:6px solid var(--pc)}
 .pc .ph h3{font-size:20px;font-weight:800}
+.regbar{display:flex;gap:3px;height:8px;margin:2px 0}.regbar i{flex:1;border-radius:4px}.regchip{font-size:12px;padding:3px 9px;border-radius:20px;background:color-mix(in srgb,var(--pc) 14%,transparent);color:var(--pc);font-weight:600}.regchip b{font-weight:800}.regrow{padding:7px 0;border-top:1px solid var(--line)}
 .pdot{display:inline-block;width:10px;height:10px;border-radius:5px;background:var(--pc);flex:none}
 .ptag{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:13px;font-size:13px;font-weight:700;background:color-mix(in srgb,var(--pc) 16%,transparent);color:var(--ink)}
 .xr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding:10px 16px;border-top:1px solid var(--line);align-items:center}
@@ -206,6 +207,8 @@ details summary{cursor:pointer;font-weight:600;font-size:15px;min-height:32px;di
 </style>
 </head>
 <body>
+<div id="xsplash" style="position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .35s"><svg width="120" height="120" viewBox="0 0 512 512" aria-hidden="true"><line x1="150" y1="150" x2="362" y2="362" stroke="#E0457B" stroke-width="64" stroke-linecap="round"/><line x1="362" y1="150" x2="150" y2="362" stroke="#1F6FE5" stroke-width="64" stroke-linecap="round" style="mix-blend-mode:multiply"/></svg></div>
+<script>(()=>{const e=document.getElementById('xsplash'),sa=matchMedia('(display-mode: standalone)').matches||navigator.standalone;if(!sa){e.remove();return;}setTimeout(()=>{e.style.opacity='0';setTimeout(()=>e.remove(),400);},900);})();</script>
 <div id="app"><p class="soft">Chargement de ta muscu…</p></div>
 <div id="layer"></div>
 
@@ -312,6 +315,18 @@ const exs = () => Object.entries(S.data.exercises).map(([id, e]) => ({ id, ...e 
 const progs = () => Object.entries(S.data.programs).map(([id, p]) => ({ id, ...p })).sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name, 'fr'));
 const sessions = () => Object.entries(S.data.sessions).map(([id, s]) => ({ id, ...s })).sort((a, b) => (b.date + (b.startedAt || 0)).localeCompare(a.date + (a.startedAt || 0)));
 const pOf = id => S.data.programs[id] || null;
+const SES_AL = { p_pousser: ['dev_couche_h', 'dev_mil_barre', 'oiseau', 'ext_triceps', 'dips_banc', 'ext_tri_halt', 'ecarte', 'chest_press', 'pompes_barre'], p_tirer: ['tirage_vert', 'rowing_halt', 'rowing_barre', 'curl_incline', 'traction_sangle', 'tirage_menton'], p_fessiers: ['rdl', 'step_up', 'squat_bulgare', 'hip_thrust', 'kickback', 'belt_squat', 'hyperext', 'adduction'], p_jambes: ['squat', 'squat_pdc', 'leg_curl_poulie', 'squat_planche'] };
+const SES_Y = 'var(--cy)';
+const cur4 = () => progs().filter(p => !p.archived && SES_AL[p.id]);
+function sesCol(s) {
+  const cur = progs().filter(p => !p.archived && SES_AL[p.id]);
+  const own = cur.find(p => p.id === s.programId), E = new Set((s.exercises || []).filter(e => !e.skipped).map(e => e.exId));
+  if (!E.size) return own ? pcol(own.id) : SES_Y;
+  const sc = p => { const st = new Set([...(p.items || []).map(i => i.exId), ...SES_AL[p.id]]); let n = 0; E.forEach(x => st.has(x) && n++); return n / E.size; };
+  if (own && sc(own) >= .4) return pcol(own.id);
+  const r = cur.map(p => [p, sc(p)]).sort((a, b) => b[1] - a[1]);
+  return r[0] && r[0][1] >= .6 && r[0][1] - (r[1] ? r[1][1] : 0) >= .3 ? pcol(r[0][0].id) : SES_Y;
+}
 const pcol = id => { const p = pOf(id); return p ? 'var(--c' + ((p.order ?? 0) % 4) + ')' : 'var(--soft)'; };
 const pshort = id => { const n = pOf(id)?.name || ''; return n.includes('·') ? n.split('·').pop().trim() : n; };
 const MOODS = [['Épuisée', '😮‍💨'], ['Difficile', '😣'], ['Correct', '🙂'], ['Bien', '😊'], ['Au top', '🤩']];
@@ -710,7 +725,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '777dd67e45';
+const APP_VER = '5f3986b7e2';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -920,8 +935,8 @@ function chartSvg(sr, unit, key, o = {}) {
   const y0 = +sr[0].d.slice(0, 4), y1 = +sr[sr.length - 1].d.slice(0, 4); let yt = '';
   for (let y = y0 + 1; y <= y1; y++) { const t = new Date(y, 0, 1).getTime(), x = L + (t - t0) / span * (W - L - R); yt += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line)" stroke-dasharray="2 3"/>` + (x - L > 74 && W - R - x > 78 ? `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--soft)">${y}</text>` : ''); }
   const lab = d => esc(fmtDay(d)) + ' ' + d.slice(0, 4);
-  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="De ${fmtKg(sr[0].v)} à ${fmtKg(sr[sr.length - 1].v)} ${unit}">${span ? yt : ''}${[hi, lo === hi ? null : lo].filter(x => x != null).map(y => `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end" font-size="11" fill="var(--soft)">${fmtKg(y)}</text>`).join('')}<polyline points="${pts}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>${sr.map((x, i) => `<circle cx="${xs[i]}" cy="${Y(x.v)}" r="${sr.length <= 40 ? 3.5 : 2.8}" fill="${o.fill && o.fill(x) ? 'var(--acc)' : 'var(--card)'}" stroke="var(--acc)" stroke-width="${sr.length <= 40 ? 2 : 1.6}"/>`).join('')}`;
-  if (sel != null) svg += `<line x1="${xs[sel]}" x2="${xs[sel]}" y1="${T}" y2="${H - B}" stroke="var(--acc)" stroke-width="1" opacity=".45"/><circle cx="${xs[sel]}" cy="${Y(sr[sel].v)}" r="6" fill="var(--acc)" stroke="var(--card)" stroke-width="2.5"/>`;
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="De ${fmtKg(sr[0].v)} à ${fmtKg(sr[sr.length - 1].v)} ${unit}">${span ? yt : ''}${[hi, lo === hi ? null : lo].filter(x => x != null).map(y => `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end" font-size="11" fill="var(--soft)">${fmtKg(y)}</text>`).join('')}<polyline points="${pts}" fill="none" stroke="${o.dots ? 'var(--soft)' : 'var(--acc)'}" stroke-opacity="${o.dots ? .35 : 1}" stroke-width="${o.dots ? 1.6 : 2.5}" stroke-linejoin="round" stroke-linecap="round"/>${o.dots ? (() => { const sp = (H - T - B) / rg, rr = Math.max(1.6, Math.min(4.2, sp / 2 - .6)); return sr.map((x, i) => x.ss && x.ss.length ? x.ss.map((s, k) => `<circle cx="${xs[i].toFixed(1)}" cy="${Y(k + 1).toFixed(1)}" r="${rr.toFixed(1)}" fill="${o.dots(s)}"/>`).join('') : `<circle cx="${xs[i].toFixed(1)}" cy="${Y(0).toFixed(1)}" r="${Math.min(rr, 2.4).toFixed(1)}" fill="var(--card)" stroke="var(--soft)" stroke-opacity=".6" stroke-width="1.2"/>`).join(''); })() : sr.map((x, i) => `<circle cx="${xs[i]}" cy="${Y(x.v)}" r="${sr.length <= 40 ? 3.5 : 2.8}" fill="${o.fill && o.fill(x) ? 'var(--acc)' : 'var(--card)'}" stroke="var(--acc)" stroke-width="${sr.length <= 40 ? 2 : 1.6}"/>`).join('')}`;
+  if (sel != null) svg += `<line x1="${xs[sel]}" x2="${xs[sel]}" y1="${T}" y2="${H - B}" stroke="var(--acc)" stroke-width="1" opacity=".45"/>${o.dots ? '' : `<circle cx="${xs[sel]}" cy="${Y(sr[sel].v)}" r="6" fill="var(--acc)" stroke="var(--card)" stroke-width="2.5"/>`}`;
   svg += `<text x="${L}" y="${H - 8}" font-size="10.5" fill="var(--soft)">${lab(sr[0].d)}</text><text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="var(--soft)">${lab(sr[sr.length - 1].d)}</text><rect x="${L - 12}" y="0" width="${W - L - R + 24}" height="${H - B + 6}" fill="transparent" style="cursor:pointer" data-act="cpt" data-k="${key}" data-xs="${xs.map(x => x.toFixed(1)).join(',')}"/></svg>`;
   const p = sel != null ? sr[sel] : null;
   if (o.info) return svg + (p ? `<div class="cpinfo stack" style="gap:4px">${o.info(p)}</div>` : `<p class="xs soft" style="text-align:center;margin:0">${o.hint || ''}</p>`);
@@ -1200,7 +1215,11 @@ function regularity() {
   else for (let d = parseYmd(start.slice(0, 8) + '01'); ymd(d) <= ymd(now); d.setMonth(d.getMonth() + 1)) { const k = ymd(d), pre = k.slice(0, 7), l = ss.filter(s => s.date.startsWith(pre)).sort((a, b) => a.date.localeCompare(b.date)); sr.push({ d: k, v: l.length, ss: l, m: true }); }
   const curM = ymd(now).slice(0, 7), nM = ss.filter(s => s.date.startsWith(curM)).length;
   const good = sr.filter(x => x.v >= 2 && x.d.slice(0, 7) === curM).length, goodAll = sr.filter(x => x.v >= 2).length;
-  const info = p => { const e = parseYmd(p.d); e.setDate(e.getDate() + 6); return `<div class="row between"><span class="sm">${p.m ? esc(parseYmd(p.d).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase())) : `Semaine du ${esc(fmtDay(p.d))} au ${esc(fmtDay(ymd(e)))} ${e.getFullYear()}`}</span><b>${p.v} séance${p.v > 1 ? 's' : ''}</b></div>${p.ss.map(s => `<button class="row between xs" style="width:100%;text-align:left;gap:8px" data-act="openses" data-id="${esc(s.id)}"><span class="row" style="gap:6px"><span class="pdot" style="--pc:${pcol(s.programId)}"></span>${esc(parseYmd(s.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><span class="soft">${esc(s.programName || pshort(s.programId))} ›</span></button>`).join('')}${p.v === 0 ? `<span class="xs soft">${p.m ? 'Mois de pause.' : 'Semaine de repos.'}</span>` : ''}`; };
+  const sName = s => { const c = sesCol(s); return c === SES_Y ? 'Autre séance' : (pshort(cur4().find(p => pcol(p.id) === c)?.id) || 'Séance'); };
+  const info = p => { const e = parseYmd(p.d); e.setDate(e.getDate() + 6);
+    const tal = {}; p.ss.forEach(s => { const c = sesCol(s), n = sName(s); (tal[c] ||= { c, n, k: 0 }).k++; });
+    const tl = Object.values(tal), bar = p.v ? `<div class="regbar">${p.ss.map(s => `<i style="background:${sesCol(s)}"></i>`).join('')}</div><div class="row" style="flex-wrap:wrap;gap:6px">${tl.map(t => `<span class="regchip" style="--pc:${t.c}"><b>${t.k}</b> ${esc(t.n)}</span>`).join('')}</div>` : '';
+    return `<div class="row between"><span class="sm">${p.m ? esc(parseYmd(p.d).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' }).replace(/^./, c => c.toUpperCase())) : `Semaine du ${esc(fmtDay(p.d))} au ${esc(fmtDay(ymd(e)))} ${e.getFullYear()}`}</span><b>${p.v} séance${p.v > 1 ? 's' : ''}</b></div>${bar}${p.ss.map(s => `<button class="row between xs regrow" style="width:100%;text-align:left;gap:8px;--pc:${sesCol(s)}" data-act="openses" data-id="${esc(s.id)}"><span class="row" style="gap:8px"><span class="pdot"></span>${esc(parseYmd(s.date).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }))}</span><span><b style="color:var(--pc)">${esc(sName(s))}</b>${sesCol(s) === SES_Y && s.programName ? ` <span class="soft">· ${esc(pshort(s.programId) || s.programName)}</span>` : ''} <span class="soft">›</span></span></button>`).join('')}${p.v === 0 ? `<span class="xs soft">${p.m ? 'Mois de pause.' : 'Semaine de repos.'}</span>` : ''}`; };
   const chart = sr.length > 1 ? chartSvg(sr, 'séances', 'reg', { zero: true, fill: x => x.v >= (x.m ? 8 : 2), info, hint: `Touche la courbe pour voir ${monthly ? 'un mois' : 'une semaine'} et ses séances.` }) : '<p class="sm soft">Ta courbe apparaîtra dès la 2e semaine.</p>';
   return `<div class="card stack" style="gap:8px"><div class="row between"><h3>Ta régularité</h3><span class="xs soft">séances par ${monthly ? 'mois' : 'semaine'}</span></div><div class="pchips">${PERIODS.map(([k, l]) => `<button data-act="rper" data-v="${k}" aria-pressed="${per === k}">${l}</button>`).join('')}</div>${chart}<p class="xs soft" style="margin:0"><span class="pdot" style="--pc:var(--acc);display:inline-block;vertical-align:middle;margin-right:6px"></span>${monthly ? 'point plein = mois avec 8 séances ou plus (2 par semaine)' : 'point plein = semaine réussie (2 séances ou plus)'}</p><p class="sm soft" style="margin:0">Ce mois-ci : <b style="color:var(--ink)">${nM} séance${nM > 1 ? 's' : ''}</b>${good ? ` · <b style="color:var(--ink)">${good} semaine${good > 1 ? 's' : ''} réussie${good > 1 ? 's' : ''}</b>` : ''}${goodAll && !monthly ? ` · ${goodAll} sur la période` : ''}.</p></div>`;
 }
