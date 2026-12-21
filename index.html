@@ -262,7 +262,7 @@ const S = {
   tab: 'today', sub: 'programs', view: null, sheet: null, loaded: {}, db: null, online: false, flushing: false
 };
 COLS.forEach(c => { S.data[c] = S.data[c] || {}; });
-const saveMirror = () => LS.set('mirror', S.data);
+const saveMirror = () => { LS.set('mirror', S.data); if (typeof scheduleBackup === 'function') scheduleBackup(); };
 const saveQueue = () => LS.set('queue', S.queue);
 const saveLive = () => { LS.set('live', S.live); liveRemote(); };
 let liveTimer = null;
@@ -705,18 +705,73 @@ function xPaste() {
 }
 async function xDecrypt(url, code) {
   const r = await fetch(url + '?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) throw new Error('net');
-  const e = await r.json(), b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  return xDecryptObj(await r.json(), code);
+}
+async function xDecryptObj(e, code) {
+  const b64 = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
   const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(e.s), iterations: e.n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
   try { return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(e.i) }, key, b64(e.d))); } catch (x) { const er = new Error('code'); er.code = 'code'; throw er; }
+}
+/* sauvegarde automatique chiffrée dans le dépôt privé xtrem-sauvegarde (clé GitHub gardée seulement sur le téléphone) */
+const BK_REPO = () => (location.hostname.endsWith('.github.io') ? location.hostname.split('.')[0] : 'markertamelia') + '/xtrem-sauvegarde';
+const BK_FILE = 'sauvegarde.enc';
+async function xEncrypt(text, code) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), n = 300000, b = x => btoa(String.fromCharCode(...new Uint8Array(x)));
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(code), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: n, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(text)));
+  let d = ''; for (let i = 0; i < ct.length; i += 8192) d += String.fromCharCode(...ct.subarray(i, i + 8192));
+  return JSON.stringify({ s: b(salt), i: b(iv), n, d: btoa(d) });
+}
+const ghFetch = (tok, path, o = {}) => fetch('https://api.github.com/repos/' + BK_REPO() + '/contents/' + path, { ...o, cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json', ...(o.headers || {}) } });
+function fullPayload() { const data = {}; COLS.forEach(c => data[c] = S.data[c]); return { app: 'Xtrem', kind: 'full', at: new Date().toISOString(), me: { name: ME_NAME, contexts: CONTEXTS }, data }; }
+async function backupNow(force) {
+  const tok = LS.get('bkey', null), code = LS.get('xkey', null); if (!IS_APP || !tok || !code || S.backing) return false;
+  const body = JSON.stringify(fullPayload().data); let h = 0; for (let i = 0; i < body.length; i++) h = (h * 31 + body.charCodeAt(i)) | 0;
+  if (!force && LS.get('bhash', null) === h) return true;
+  S.backing = true;
+  try {
+    const enc = await xEncrypt(JSON.stringify(fullPayload()), code);
+    const cur = await ghFetch(tok, BK_FILE); const sha = cur.ok ? (await cur.json()).sha : undefined;
+    if (!cur.ok && cur.status !== 404) throw new Error('auth ' + cur.status);
+    const r = await ghFetch(tok, BK_FILE, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'Sauvegarde ' + new Date().toISOString().slice(0, 16), content: btoa(enc), ...(sha ? { sha } : {}) }) });
+    if (!r.ok) throw new Error('put ' + r.status);
+    LS.set('bhash', h); LS.set('bat', Date.now()); LS.set('berr', ''); return true;
+  } catch (e) { LS.set('berr', String(e.message || e)); return false; } finally { S.backing = false; }
+}
+let bkTimer = null; const scheduleBackup = () => { if (!IS_APP || !LS.get('bkey', null)) return; clearTimeout(bkTimer); bkTimer = setTimeout(() => backupNow(), 20000); };
+addEventListener('online', () => backupNow());
+document.addEventListener('visibilitychange', () => { if (document.hidden) backupNow(); });
+async function bkSave() {
+  const tok = String($('#bkin')?.value || '').trim();
+  if (!/^(github_pat_|ghp_)/.test(tok)) { toast('Ça ne ressemble pas à une clé GitHub. Elle commence par github_pat_.'); return; }
+  if (!LS.get('xkey', null)) { toast('Enregistre d’abord ton code Claude.'); return; }
+  toast('Vérification de la clé…');
+  try { const r = await fetch('https://api.github.com/repos/' + BK_REPO(), { cache: 'no-store', headers: { Authorization: 'Bearer ' + tok, Accept: 'application/vnd.github+json' } });
+    if (!r.ok) { toast(r.status === 404 ? 'Je ne trouve pas le coffre xtrem-sauvegarde avec cette clé. Vérifie le nom et l’accès choisi.' : 'Cette clé ne marche pas. Vérifie-la et réessaie.'); return; } }
+  catch (e) { toast('Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); return; }
+  LS.set('bkey', tok); LS.set('bhash', null); render(); const ok = await backupNow(true); render(); toast(ok ? 'Sauvegarde activée. Tes données sont à l’abri.' : 'La clé est enregistrée, mais la 1re sauvegarde a raté. Vérifie que la clé a bien « Contents : Read and write ».');
+}
+async function bkRestore(code, tok) {
+  const r = await ghFetch(tok, BK_FILE); if (!r.ok) { const er = new Error(r.status === 404 ? 'none' : 'net'); er.code = r.status === 404 ? 'none' : 'net'; throw er; }
+  const j = await r.json(), txt = await xDecryptObj(JSON.parse(atob(j.content.replace(/\s/g, ''))), code); return txt;
+}
+function bkCard() {
+  if (!IS_APP) return '';
+  const tok = LS.get('bkey', null), at = LS.get('bat', 0), err = LS.get('berr', '');
+  if (!tok) return `<p class="sect">Sauvegarde automatique</p><div class="card stack" style="gap:8px"><p class="sm soft">Colle ici ta clé GitHub. Ensuite, tes données sont sauvegardées toutes seules, chiffrées avec ton code, dans ton coffre privé.</p><input id="bkin" class="t" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="github_pat_…"><button class="btn pri full" data-act="bksave">Activer la sauvegarde</button></div>`;
+  const when = at ? new Date(at).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : null;
+  return `<p class="sect">Sauvegarde automatique</p><div class="card stack" style="gap:8px"><div class="row between">${'<span class="xs" style="text-transform:uppercase;letter-spacing:.09em;font-weight:700;color:var(--acc)">Activée</span>'}<span class="xs soft">${when ? 'dernière : ' + esc(when) : 'pas encore faite'}</span></div>${err ? '<p class="xs" style="color:var(--hi)">La dernière sauvegarde n’est pas passée (réseau ou clé). Elle sera retentée toute seule.</p>' : ''}<p class="xs soft">Elle se fait toute seule après tes changements, quand tu as du réseau.</p><button class="btn sec" data-act="bknow">Sauvegarder maintenant</button><button class="link xs soft" data-act="bkoff" style="align-self:flex-start">Retirer la clé de ce téléphone</button></div>`;
 }
 const cleanCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 async function xCodeImport() {
   const code = cleanCode($('#xcode')?.value);
   if (code.length < 8) { toast('Vérifie le code, il est un peu court.'); return; }
   toast('Import en cours…');
-  try { const txt = await xDecrypt('donnees.enc', code); LS.set('xkey', code); xGo(txt); }
-  catch (x) { toast(x.code === 'code' ? 'Ce code ne marche pas. Vérifie-le et réessaie.' : 'Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
+  const tok = String($('#xbk')?.value || '').trim();
+  try { const txt = tok ? await bkRestore(code, tok) : await xDecrypt('donnees.enc', code); LS.set('xkey', code); if (tok) LS.set('bkey', tok); xGo(txt); }
+  catch (x) { toast(x.code === 'code' ? 'Ce code ne marche pas. Vérifie-le et réessaie.' : x.code === 'none' ? 'Je ne trouve pas de sauvegarde avec cette clé.' : 'Pas de réseau pour l’instant. Réessaie en wifi ou en 4G.'); }
 }
 async function xKeySave() {
   const code = cleanCode($('#xkeyin')?.value);
@@ -725,7 +780,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '10f53c652f';
+const APP_VER = 'f1eaa29e03';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1004,7 +1059,7 @@ function viewToday() {
   const greet = (hr < 12 ? 'Bonjour' : hr < 18 ? 'Coucou' : 'Bonsoir') + (ME_NAME ? ' ' + ME_NAME : '');
   const sub = planned.has(t) && !doneDays.has(t) ? 'Une séance est prévue aujourd’hui.' : doneDays.has(t) ? 'Séance faite aujourd’hui. Bravo.' : np ? 'Prochaine séance prévue ' + parseYmd(np).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric' }) + '.' : 'Le sport, à ton rythme.';
   let h = `<section class="band"><div class="row" style="justify-content:flex-end"><span class="sync" id="sync"></span></div>${ART}<p style="opacity:.75;text-transform:capitalize;margin-top:14px">${esc(fmtLong(t))}</p><h1 style="margin:6px 0 8px">${greet}</h1><p style="opacity:.85;max-width:60%">${esc(sub)}</p></section>`;
-  if (IS_APP && !ss.length) h += `<div class="lift"><span class="sm soft">Bienvenue sur ton iPhone</span><h2>Récupère ton historique</h2><p class="soft sm">Tape le code que Claude t’a donné, puis touche « Récupérer mes données ».</p><input id="xcode" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="margin:10px 0;text-transform:uppercase;letter-spacing:.08em"><button class="btn pri full" data-act="xcodego">Récupérer mes données</button><label class="btn sec full" style="text-align:center;margin-top:6px">Ou choisir un fichier<input id="xfilein" type="file" style="display:none"></label></div>`;
+  if (IS_APP && !ss.length) h += `<div class="lift"><span class="sm soft">Bienvenue sur ton iPhone</span><h2>Récupère ton historique</h2><p class="soft sm">Tape le code que Claude t’a donné, puis touche « Récupérer mes données ».</p><input id="xcode" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="margin:10px 0 6px;text-transform:uppercase;letter-spacing:.08em"><input id="xbk" class="t" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="Clé de sauvegarde github_pat_… (si tu l’as)" style="margin:0 0 10px"><button class="btn pri full" data-act="xcodego">Récupérer mes données</button><label class="btn sec full" style="text-align:center;margin-top:6px">Ou choisir un fichier<input id="xfilein" type="file" style="display:none"></label></div>`;
   if (S.live) {
     h += `<div class="lift"><span class="sm soft">Séance en cours</span><h2>${esc(S.live.programName)}</h2><button class="btn pri full" data-act="resume">Reprendre</button></div>`;
   } else if (sug) {
@@ -1017,7 +1072,8 @@ function viewToday() {
   }
   if (today.getDate() <= 7) { const pd = new Date(today.getFullYear(), today.getMonth() - 1, 1), pp = pd.getFullYear() + '-' + pad(pd.getMonth() + 1); if (plan().recapSeen !== pp && ss.some(s => s.date.startsWith(pp))) h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="wrapme" data-v="${pp}"><span class="grow"><b>Ton bilan de ${esc(pd.toLocaleDateString('fr-FR', { month: 'long' }))} est prêt</b><br><span class="soft sm">Tes séances, tes records et ta régularité du mois.</span></span><span class="chev">${ICON.chev}</span></button>`; }
   if (IS_APP && ss.length && !LS.get('xkey', null)) h += `<p class="sect">À faire une seule fois</p><div class="card stack" style="gap:8px;border:2px solid var(--acc)"><h3 style="margin:0">Ton code Claude</h3><p class="soft sm">Tape ton code pour que Claude puisse mettre ton appli à jour tout seul.</p><input id="xkeyin" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="text-transform:uppercase;letter-spacing:.08em"><button class="btn pri full" data-act="xkeysave">Enregistrer le code</button></div>`;
-  h += `<p class="sect">Cette semaine</p><div class="card stack" style="gap:12px">${weekStrip(days, fc)}<span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' · atteint' : ''}</span><span class="xs soft">Vert = faite · corail = prévue. Touche un jour pour prévoir une séance, la changer ou la cocher.</span><button class="link sm" data-act="tab" data-k="hist" style="align-self:flex-start">Voir le calendrier du mois</button></div>`;
+  if (IS_APP && ss.length && LS.get('xkey', null) && !LS.get('bkey', null)) h += `<p class="sect">À faire une seule fois</p><div class="card stack" style="gap:8px"><h3 style="margin:0">Active ta sauvegarde</h3><p class="soft sm">Colle ta clé GitHub : tes données seront sauvegardées toutes seules.</p><input id="bkin" class="t" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="github_pat_…"><button class="btn pri full" data-act="bksave">Activer la sauvegarde</button></div>`;
+  h += `<p class="sect">Cette semaine</p><div class="card stack" style="gap:12px">${weekStrip(days, fc)}<span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' · atteint' : ''}</span><span class="xs soft">Vert = faite · corail = prévue. Touche un jour pour prévoir une séance, la changer ou la cocher.</span><button class="link sm" data-act="tab" data-k="hist" style="align-self:flex-start">Voir le calendrier du mois</button></div>` + defiHtml();
   h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="flexpick"><span class="grow"><b>Souplesse · 10 min</b><br><span class="soft sm">Grand écart ou haut du corps, guidée</span></span><span class="chev">${ICON.chev}</span></button>`;
   const others = ps.filter(p => p.id !== sug?.id && !p.archived);
   if (false) h += `<p class="sect">Ou une autre séance</p><div class="list">${others.map(p => `<button class="item" data-act="start" data-id="${esc(p.id)}"><span class="pdot" style="--pc:${pcol(p.id)}"></span><span class="grow"><b>${esc(p.name)}</b><br><span class="soft sm">${(p.items || []).length} exercices · ~${fmtDur(estMin(p))}</span></span><span class="tag">Commencer</span></button>`).join('')}</div>`;
@@ -1251,14 +1307,41 @@ function sesCharts() {
   if (hi < 0) lines.forEach(l => { svg += one(l) + dots(l); });
   if (hi >= 0) svg += one(lines[hi]) + dots(lines[hi]);
   svg += `<text x="${L}" y="${H - 8}" font-size="10.5" fill="var(--soft)">${lab(ymd(dmin))}</text><text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="var(--soft)">${lab(ymd(dmax))}</text></svg>`;
-  h += svg + `<div class="stack" style="gap:0">${lines.map((l, i) => { const f = l.pts[0], z = l.pts[l.pts.length - 1], d = z.v - f.v; return `<div class="row between regrow" style="gap:8px;${hi >= 0 && i !== hi ? 'opacity:.45' : ''}"><button class="row" style="gap:8px;border:0;background:none;padding:0;color:inherit;text-align:left;flex:1" data-act="pseX" data-v="${esc(l.id)}"><span class="pdot" style="--pc:${l.col}"></span><span class="sm"><b>${esc(l.name)}</b><br><span class="xs soft">${fmtKg(f.v)} → ${fmtKg(z.v)} kg</span></span></button><span class="sm" style="font-weight:700;color:${d > 0 ? col : 'var(--soft)'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${d ? fmtKg(Math.abs(d)) + ' kg' : '='}</span><button class="link xs soft" data-act="pex" data-id="${esc(l.id)}" aria-label="Voir l'exercice">›</button></div>`; }).join('')}</div><p class="xs soft" style="margin:0">Touche un exercice pour le voir seul sur le graphique.</p></div>`;
+  h += svg + `<div class="stack" style="gap:0">${lines.map((l, i) => { const f = l.pts[0], z = l.pts[l.pts.length - 1], d = z.v - f.v; return `<div class="row between regrow" style="gap:8px;${hi >= 0 && i !== hi ? 'opacity:.45' : ''}"><button class="row" style="gap:8px;border:0;background:none;padding:0;color:inherit;text-align:left;flex:1" data-act="pseX" data-v="${esc(l.id)}"><span class="pdot" style="--pc:${l.col}"></span><span class="sm"><b>${esc(l.name)}</b><br><span class="xs soft">${fmtKg(f.v)} → ${fmtKg(z.v)} kg</span></span></button><span class="sm" style="font-weight:700;color:${d > 0 ? col : 'var(--soft)'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${d ? fmtKg(Math.abs(d)) + ' kg' : '='}</span><button class="link xs soft" data-act="pex" data-id="${esc(l.id)}" aria-label="Voir l'exercice">›</button></div>`; }).join('')}${ids.filter(id => !lines.some(l => l.id === id)).map(id => { const t = (S.data.exercises[id] || {}).type; return `<div class="row between regrow" style="gap:8px;opacity:.6"><span class="row" style="gap:8px"><span class="pdot" style="--pc:var(--line)"></span><span class="sm"><b>${esc(exName(id))}</b><br><span class="xs soft">${t === 'assist' || t === 'body' ? 'sans charge (élastique ou poids du corps), pas de courbe' : 'pas encore de charge notée dans cette séance'}</span></span></span><button class="link xs soft" data-act="pex" data-id="${esc(id)}" aria-label="Voir l'exercice">›</button></div>`; }).join('')}</div><p class="xs soft" style="margin:0">Touche un exercice pour le voir seul sur le graphique.</p></div>`;
   return h;
+}
+const capLab = (t, c) => `<span class="xs" style="text-transform:uppercase;letter-spacing:.09em;font-weight:700;color:${c || 'var(--soft)'}">${t}</span>`;
+function goalRows() {
+  return cur4().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(p => ({ p, col: pcol(p.id), items: (p.items || []).filter(it => it.goal && (it.goal.to != null || it.goal.txt)).map(it => {
+    const g = it.goal, sr = series(it.exId), cur = sr.length ? sr[sr.length - 1].v : null, kg = g.metric === 'kg' && g.to != null;
+    const pct = kg && cur != null ? Math.max(0, Math.min(1, cur / g.to)) : null;
+    return { id: it.exId, name: exName(it.exId), g, cur, kg, pct, done: kg && cur != null && cur >= g.to };
+  }) })).filter(x => x.items.length);
+}
+function goalsSummary() {
+  const gr = goalRows(); if (!gr.length) return '';
+  const all = gr.flatMap(x => x.items), kgs = all.filter(i => i.kg), ok = kgs.filter(i => i.done).length;
+  const end = new Date(new Date().getFullYear() + (new Date().getMonth() > 2 ? 1 : 0), 2, 31), left = Math.max(0, Math.ceil((end - new Date()) / 864e5));
+  return `<button class="card stack" style="gap:12px;width:100%;text-align:left;margin-bottom:14px" data-act="pgoals"><div class="row between">${capLab('Objectifs de fin mars')}<span class="xs soft">encore ${left} jours</span></div>${gr.map(x => { const k = x.items.filter(i => i.kg), m = k.length ? k.reduce((a, i) => a + (i.pct || 0), 0) / k.length : 0; return `<div class="stack" style="gap:5px"><div class="row between"><span class="sm" style="font-weight:700;color:${x.col}">${esc(pshort(x.p.id))}</span><span class="xs soft">${k.filter(i => i.done).length} sur ${k.length}</span></div><div class="bar" style="height:6px"><i style="width:${Math.round(m * 100)}%;height:6px;background:${x.col}"></i></div></div>`; }).join('')}<span class="xs soft">${ok} objectif${ok > 1 ? 's' : ''} atteint${ok > 1 ? 's' : ''} sur ${kgs.length} · touche pour tout voir</span></button>`;
+}
+function goalsPage() {
+  const gr = goalRows();
+  let h = header('Objectifs de fin mars', true);
+  gr.forEach(x => { h += `<div class="card stack" style="gap:14px;margin-bottom:14px;border-top:4px solid ${x.col}">${capLab(esc(pshort(x.p.id)), x.col)}${x.items.map(i => `<button class="stack" style="gap:5px;border:0;background:none;padding:0;text-align:left;color:inherit;width:100%" data-act="pex" data-id="${esc(i.id)}"><div class="row between" style="gap:10px"><b class="sm">${esc(i.name)}</b><span class="sm" style="font-weight:700;color:${i.done ? x.col : 'var(--ink)'}">${i.kg ? (i.done ? 'atteint' : i.cur != null ? 'plus que ' + fmtKg(Math.round((i.g.to - i.cur) * 10) / 10) + ' kg' : '') : esc(i.g.txt || '')}</span></div>${i.kg ? `<div class="bar" style="height:6px"><i style="width:${Math.round((i.pct || 0) * 100)}%;height:6px;background:${x.col}"></i></div><span class="xs soft">${i.cur != null ? fmtKg(i.cur) + ' kg la dernière fois · ' : ''}objectif ${fmtKg(i.g.to)} kg${i.g.bonus ? ' · bonus ' + esc(i.g.bonus) : ''}</span>` : `<span class="xs soft">${i.g.metric === 'kg' ? 'objectif à fixer' : 'objectif sans charge, à juger par toi'}</span>`}</button>`).join('')}</div>`; });
+  return h;
+}
+function defiHtml() {
+  const d = new Date(), pre = ymd(d).slice(0, 7), nDays = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), goal = Math.round(weekGoal() * nDays / 7), n = sessions().filter(s => s.date.startsWith(pre)).length, ok = n >= goal;
+  const mon = d.toLocaleDateString('fr-FR', { month: 'long' });
+  if (ok && LS.get('defiFete', '') !== pre) { LS.set('defiFete', pre); setTimeout(confetti, 300); }
+  return `<div class="stack" style="gap:6px;margin-top:14px;padding:0 4px"><div class="row between">${capLab('Défi de ' + esc(mon))}<span class="xs" style="font-weight:700;color:${ok ? 'var(--acc)' : 'var(--soft)'}">${ok ? 'réussi' : n + ' / ' + goal + ' séances'}</span></div><div class="bar" style="height:3px"><i style="width:${Math.min(100, Math.round(n / goal * 100))}%;height:3px;background:var(--acc)"></i></div></div>`;
 }
 function viewProg2() {
   if (S.pex) return progDetail(S.pex);
+  if (S.pgoals) return goalsPage();
   if (S.psub === 'body') return header('Progrès') + progSeg() + viewBody();
   if (!S.recapPre) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); S.recapPre = d.getFullYear() + '-' + pad(d.getMonth() + 1); }
-  let h = header('Progrès') + progSeg() + regularity() + sesCharts() + `<div style="margin-top:14px">${recapHtml(S.recapPre)}</div>`;
+  let h = header('Progrès') + progSeg() + goalsSummary() + regularity() + sesCharts() + `<div style="margin-top:14px">${recapHtml(S.recapPre)}</div>`;
   const rl = readyList();
   h += `<p class="sect">Prête à monter ?</p>` + (rl.length ? `<div class="card" style="padding:0">${rl.map(x => `<button class="hrow" style="width:100%;text-align:left" data-act="pex" data-id="${esc(x.id)}"><span class="row" style="gap:8px"><span class="pdot" style="--pc:${pcol(x.pid)}"></span><b>${esc(exName(x.id))}</b></span><span class="sm">${esc(readyTxt(x.r))}</span><span class="xs soft">${x.r.easy ? '2 fois de suite au haut de ta fourchette, et « trop facile » la dernière fois' : READY_N + ' fois de suite au haut de ta fourchette (' + x.it.repsMax + ' reps)'}. Juste une idée, à toi de voir.</span></button>`).join('')}</div>` : `<div class="hint">Quand tu feras ${READY_N} fois de suite le haut de ta fourchette de reps sur un exercice, il apparaîtra ici.</div>`);
   const tr = trendLists();
@@ -1273,6 +1356,7 @@ function viewProg2() {
   groups.forEach(g => { if (g.ids.length) h += `<p class="sect row" style="gap:8px"><span class="pdot" style="--pc:${pcol(g.p.id)}"></span>${esc(g.p.name)}</p><div class="list">${g.ids.map(row).join('')}</div>`; });
   if (others.length) h += `<p class="sect">Autres exercices déjà faits</p><div class="list">${others.map(row).join('')}</div>`;
   if (!groups.length && !others.length) h += `<div class="empty">Ta progression apparaîtra après tes premières séances.</div>`;
+  h += bkCard();
   h += IS_APP
     ? `<p class="sect">Claude</p><div class="card stack"><p class="sm soft">${pendingPaths().length ? pendingPaths().length + ' changement' + (pendingPaths().length > 1 ? 's' : '') + ' pas encore envoyé' + (pendingPaths().length > 1 ? 's' : '') + ' vers Claude.' : 'Tout est envoyé vers Claude.'}</p><button class="btn sec" data-act="xopen">Envoyer vers Claude / recevoir</button></div>`
     : `<p class="sect">Appli iPhone</p><div class="card stack"><p class="sm soft">Remplis l’appli de ton écran d’accueil avec tout ton historique, ou récupère ici ce que tu y as fait.</p><button class="btn sec" data-act="xopen">Passer mes données</button></div>`;
@@ -1506,10 +1590,11 @@ function onClick(ev) {
   const a = b.dataset.act, id = b.dataset.id, L = S.live;
   unlockAudio();
   switch (a) {
-    case 'tab': S.tab = b.dataset.k; S.view = null; S.pex = null; render(); scrollTop(); break;
+    case 'tab': S.tab = b.dataset.k; S.view = null; S.pex = null; S.pgoals = false; render(); scrollTop(); break;
     case 'sub': S.sub = b.dataset.k; render(); break;
-    case 'back': if (!S.view && S.pex) S.pex = null; S.view = S.view?.type === 'cmp' ? { type: 'ses', id: S.view.a } : null; render(); break;
+    case 'back': if (!S.view && S.pex) S.pex = null; else if (!S.view && S.pgoals) S.pgoals = false; S.view = S.view?.type === 'cmp' ? { type: 'ses', id: S.view.a } : null; render(); break;
     case 'pex': S.pex = id; render(); scrollTop(); break;
+    case 'pgoals': S.pgoals = true; render(); scrollTop(); break;
     case 'pper': S.pper = b.dataset.v; S.cpt = null; render(); break;
     case 'psub': S.psub = b.dataset.k; render(); break;
     case 'bper': S.bper = b.dataset.v; S.cpt = null; render(); break;
@@ -1553,6 +1638,9 @@ function onClick(ev) {
     case 'xgo': xGo($('#xin')?.value); break;
     case 'xcodego': xCodeImport(); break;
     case 'xkeysave': xKeySave(); break;
+    case 'bksave': bkSave(); break;
+    case 'bknow': toast('Sauvegarde…'); backupNow(true).then(ok => { render(); toast(ok ? 'Sauvegardé.' : 'Pas réussi (réseau ou clé). Réessaie plus tard.'); }); break;
+    case 'bkoff': LS.set('bkey', null); LS.set('bhash', null); render(); toast('Clé retirée de ce téléphone.'); break;
     case 'predit': prSheet(b.dataset.id, +b.dataset.x); break;
     case 'prsave': prSave(false); break;
     case 'prdel': prSave(true); break;
@@ -1788,7 +1876,7 @@ function applySnap(col, snap) {
   const cl = window.claude; if (!cl?.use) {
     S.dl = { save: ({ filename, data }) => new Promise((res, rej) => { try { const b = new Blob([data], { type: filename.endsWith('.json') ? 'application/json' : filename.endsWith('.ics') ? 'text/calendar' : 'text/csv' }); const f = new File([b], filename, { type: b.type }); if (navigator.canShare?.({ files: [f] })) { navigator.share({ files: [f] }).then(res, e => e?.name === 'AbortError' ? rej({ code: 'declined' }) : rej(e)); return; } const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = filename; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); res(); } catch (e) { rej(e); } }) };
     try { navigator.storage?.persist?.(); } catch (e) {}
-    syncUI(); render(); pullUpdates(); checkVersion(); return;
+    syncUI(); render(); pullUpdates(); checkVersion(); setTimeout(() => backupNow(), 8000); return;
   }
   cl.use('downloads').then(d => { S.dl = d; if (S.tab === 'prog' && !S.view && !(S.live && S.liveOpen) && !S.sheet) render(); }).catch(() => {});
   const db = await cl.use('db'); if (!db) { syncUI(); return; }
