@@ -630,7 +630,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '8e9223582a';
+const APP_VER = '5389ce5011';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -963,6 +963,7 @@ function viewProg() {
   const p = S.data.programs[S.view.id]; if (!p) { S.view = null; return viewPlans(); }
   const items = p.items || [];
   let h = header('', true) + `<div class="grid2" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr);margin-bottom:16px"><label class="f">Nom du programme<input class="t" data-f="pname" value="${esc(p.name)}"></label><label class="f">Durée (min)<input class="t" inputmode="numeric" data-f="pdur" value="${esc(p.duration || 60)}"></label></div>`;
+  h += goalsCard(p);
   h += `<div class="list">${items.map((it, i) => {
     const open = S.view.open === i;
     const sup = it.group && items[i + 1]?.group === it.group;
@@ -1163,6 +1164,28 @@ function exStats(id) {
   const month = before && inMonth.length ? inMonth[inMonth.length - 1].v - before.v : null;
   return { all, sr, first, last, d, pct, best, month };
 }
+/* objectifs et records par exercice d'un programme (item.goal) */
+function goalInfo(exId, g) {
+  const ex = S.data.exercises[exId] || {}, st = exStats(exId), u = ex.unit === 'hand' ? ' /main' : '';
+  let rec = g?.rec || '';
+  if (st.best && (g?.recKg == null || st.best.kg > g.recKg)) rec = fmtKg(st.best.kg) + ' kg' + u + (st.best.reps ? ' × ' + st.best.reps : '') + ' (' + fmtDay(st.best.date) + ' ' + st.best.date.slice(0, 4) + ')';
+  if (!g) return { rec };
+  let cur = null, curTxt = '';
+  if (g.metric === 'reps') { const l = histFor(exId)[0]; if (l) { cur = (l.sets || []).filter(t => t.done).reduce((a, t) => a + (t.reps || 0), 0); curTxt = (l.sets || []).filter(t => t.done).map(t => t.reps).join('-') + ' reps'; } }
+  else if (st.last) { cur = st.last.v; curTxt = fmtKg(cur) + ' kg' + u; }
+  const span = g.to - g.from, pct = cur == null ? 0 : Math.max(0, Math.min(1, span ? (cur - g.from) / span : (cur >= g.to ? 1 : 0)));
+  return { rec, cur, curTxt, pct, done: cur != null && cur >= g.to };
+}
+function goalBox(exId, g, compact) {
+  const gi = goalInfo(exId, g); if (!g && !gi.rec) return '';
+  const bar = g ? `<div class="bar" style="height:8px;margin-top:4px"><i style="width:${Math.round(gi.pct * 100)}%"></i></div>` : '';
+  return `<div class="stack" style="gap:3px;${compact ? '' : 'padding:10px 12px;border-radius:14px;background:var(--field)'}">${gi.rec ? `<span class="sm">🏆 <b>Record</b> ${esc(gi.rec)}</span>` : ''}${g ? `<span class="sm">🎯 <b>${esc(g.by || 'Objectif')}</b> ${esc(g.txt)}${gi.done ? ' 🎉' : ''}</span>${bar}<span class="xs soft">${gi.done ? 'Objectif atteint, bravo !' : 'Aujourd’hui : ' + esc(gi.curTxt || '–')}</span>` : ''}</div>`;
+}
+const itemGoal = (pid, exId) => (pOf(pid)?.items || []).find(it => it.exId === exId)?.goal || null;
+function goalsCard(p) {
+  const its = (p.items || []).filter(it => it.goal); if (!its.length) return '';
+  return `<div class="card stack" style="gap:12px;margin-bottom:16px"><h3 style="margin:0">Mes objectifs · ${esc(its[0].goal.by || '')}</h3>${its.map((it, k) => `<div class="stack" style="gap:2px">${k ? '<hr style="border:0;border-top:1px solid var(--line);margin:0 0 8px">' : ''}<b>${esc(exName(it.exId))}</b>${goalBox(it.exId, it.goal, true)}</div>`).join('')}</div>`;
+}
 function trendLists() {
   const ids = [...new Set(progs().filter(p => !p.archived).flatMap(p => (p.items || []).map(i => i.exId)))];
   const lim = new Date(); lim.setDate(lim.getDate() - 75); const L = ymd(lim);
@@ -1253,6 +1276,7 @@ function renderSession() {
   ses.innerHTML = `<div class="in">${topBar(L)}
   <div class="stack" style="gap:6px"><span class="xs soft">Exercice ${i + 1} sur ${L.exercises.length}</span><div class="bar"><i style="width:${Math.round((i + (doneCount / e.sets.length || 0)) / L.exercises.length * 100)}%"></i></div></div>
   <div class="stack" style="gap:6px"><h2>${esc(e.name)}</h2><div class="row" style="flex-wrap:wrap;gap:6px"><span class="tag">${esc(e.target)}${e.unit === 'side' ? ' / côté' : ''}</span>${partner ? `<span class="tag">Superset avec ${esc(partner.name)}</span>` : ''}${e.optional ? '<span class="tag">Facultatif</span>' : ''}${e.itemNote ? `<span class="tag">${esc(e.itemNote)}</span>` : ''}${e.swappedFrom ? `<span class="tag">À la place de ${esc(e.swappedFrom)}</span>` : ''}<button class="tag" data-act="cue" data-id="${esc(e.exId)}" style="${exd.cue ? '' : 'background:none;border:1px dashed var(--line);color:var(--soft)'}">${exd.cue ? '📌 ' + esc(exd.cue) : '+ petit rappel'}</button></div>
+  ${goalBox(e.exId, itemGoal(L.programId, e.exId))}
   ${e.hist?.length ? `<div class="stack" style="gap:2px;margin-top:4px"><span class="xs soft" style="font-weight:700">Les dernières fois</span>${e.hist.map((h, k) => `<span class="sm ${k ? 'soft' : ''}"><b>${esc(fmtDay(h.date))}</b> · ${esc(h.txt)}</span>`).join('')}</div>` : `<p class="sm soft">${e.last ? 'Dernière fois, le ' + esc(fmtDay(e.last.date)) + ' : ' + esc(e.last.txt) : 'Première fois pour cet exercice dans l’appli.'}</p>`}</div>
   ${e.last?.nextNote ? `<div class="note"><b>Ta note :</b> « ${esc(e.last.nextNote)} »</div>` : ''}
   ${e.ready ? `<div class="hint"><b style="color:var(--ink)">Prête à monter ?</b> ${esc(e.ready)}</div>` : ''}
