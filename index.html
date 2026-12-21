@@ -398,7 +398,7 @@ const weekGoal = () => plan().weekGoal || 3;
 function weekDone() { const t = new Date(); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); const a = ymd(t); return sessions().filter(s => s.date >= a).length; }
 function goalHtml() {
   const g = weekGoal(), n = weekDone();
-  return `<div class="card stack" style="gap:10px;margin-bottom:16px"><div class="row between"><span><b>Cette semaine : ${n} séance${n > 1 ? 's' : ''} sur ${g}</b>${n >= g ? ' 🎉' : ''}</span><button class="link soft sm" data-act="goal">Objectif : ${g}</button></div><div class="goal">${[...Array(Math.max(g, n))].map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>${n >= g ? '<span class="xs soft">Objectif atteint, bravo !</span>' : ''}</div>`;
+  return `<div class="card stack" style="gap:10px;margin-bottom:16px"><div class="row between"><span><b>Cette semaine : ${n} séance${n > 1 ? 's' : ''} sur ${g}</b>${n >= g ? ' · objectif atteint' : ''}</span><button class="link soft sm" data-act="goal">Objectif : ${g}</button></div><div class="goal">${[...Array(Math.max(g, n))].map((_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>${n >= g ? '<span class="xs soft">Objectif atteint, bravo !</span>' : ''}</div>`;
 }
 const FLEX = [
   ['Fente basse', 'Genou arrière posé au sol (sur une serviette), pied avant devant. Avance doucement le bassin, buste droit. Ça tire devant la hanche de la jambe arrière.'],
@@ -494,7 +494,7 @@ function wrapSlides(M) {
   S2.push({ k: 'Ton bilan', v: '✨', t: mName.charAt(0).toUpperCase() + mName.slice(1) + ' ' + M.d.getFullYear(), s: 'Touche pour avancer.' });
   if (!M.ms.length) { S2.push({ k: 'Ce mois-là', v: '0', t: 'séance enregistrée', s: 'Chaque mois est différent. Le prochain t’attend, sans pression.' }); return S2.map((x, i) => ({ ...x, bg: C[i % C.length] })); }
   S2.push({ k: 'Tu es venue', v: M.ms.length, t: 'fois à la salle', s: M.goal ? `Pour ${M.goal} ${M.planned ? 'prévues' : 'visées'} : ${M.pct} % de ton objectif.` : '' });
-  S2.push({ k: 'Semaines actives', v: M.active, t: M.good ? `dont ${M.good} à 2 séances ou plus` : 'semaines avec au moins une séance', s: M.prevN ? (M.ms.length > M.prevN ? `${M.ms.length - M.prevN} séance${M.ms.length - M.prevN > 1 ? 's' : ''} de plus que le mois d’avant 🎉` : M.ms.length === M.prevN ? 'Autant que le mois d’avant, belle constance.' : `Le mois d’avant : ${M.prevN}. Chaque séance compte.`) : '' });
+  S2.push({ k: 'Semaines actives', v: M.active, t: M.good ? `dont ${M.good} à 2 séances ou plus` : 'semaines avec au moins une séance', s: M.prevN ? (M.ms.length > M.prevN ? `${M.ms.length - M.prevN} séance${M.ms.length - M.prevN > 1 ? 's' : ''} de plus que le mois d’avant` : M.ms.length === M.prevN ? 'Autant que le mois d’avant, belle constance.' : `Le mois d’avant : ${M.prevN}. Chaque séance compte.`) : '' });
   if (M.timed) S2.push({ k: 'Temps à la salle', v: fmtDur(M.tot), t: `en moyenne ${fmtDur(M.avg)} par séance`, s: M.timed < M.ms.length ? `Sur les ${M.timed} séances chronométrées dans l’appli.` : '' });
   S2.push({ k: 'Nouveaux records', v: M.recs.length + M.repRecs, t: M.recs.length ? M.recs.slice(0, 3).map(r => `${esc(r.n)} : ${fmtKg(r.from)} → ${fmtKg(r.kg)} kg`).join('<br>') : 'Pas de record ce mois-ci', s: M.repRecs ? `dont ${M.repRecs} record${M.repRecs > 1 ? 's' : ''} de reps` : '' });
   if (M.prog[0]) S2.push({ k: 'Ta plus belle progression', v: '+' + M.prog[0].pct + ' %', t: esc(M.prog[0].n), s: M.prog.slice(1, 3).map(p => `${esc(p.n)} +${p.pct} %`).join(' · ') });
@@ -630,7 +630,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '5389ce5011';
+const APP_VER = '00ad12f169';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -921,7 +921,7 @@ function viewToday() {
   }
   if (today.getDate() <= 7) { const pd = new Date(today.getFullYear(), today.getMonth() - 1, 1), pp = pd.getFullYear() + '-' + pad(pd.getMonth() + 1); if (plan().recapSeen !== pp && ss.some(s => s.date.startsWith(pp))) h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="wrapme" data-v="${pp}"><span class="grow"><b>Ton bilan de ${esc(pd.toLocaleDateString('fr-FR', { month: 'long' }))} est prêt ✨</b><br><span class="soft sm">Tes séances, tes records et ta régularité du mois.</span></span><span class="chev">${ICON.chev}</span></button>`; }
   if (IS_APP && ss.length && !LS.get('xkey', null)) h += `<p class="sect">À faire une seule fois</p><div class="card stack" style="gap:8px;border:2px solid var(--acc)"><h3 style="margin:0">Ton code Claude</h3><p class="soft sm">Tape ton code pour que Claude puisse mettre ton appli à jour tout seul.</p><input id="xkeyin" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="text-transform:uppercase;letter-spacing:.08em"><button class="btn pri full" data-act="xkeysave">Enregistrer le code</button></div>`;
-  h += `<p class="sect">Cette semaine</p><button class="card stack" style="width:100%;text-align:left" data-act="tab" data-k="hist"><div class="week">${days.map(d => { const k = ymd(d); return `<div class="day ${doneDays.has(k) ? 'on' : planned.has(k) ? 'plan' : ''} ${k === t ? 'today' : ''}"><b>${'LMMJVSD'[(d.getDay() + 6) % 7]}</b><i>${doneDays.has(k) ? ICON.check.replace('<svg ', '<svg width="16" height="16" ') : ''}</i></div>`; }).join('')}</div><span class="xs soft">Vert = séance faite · corail = séance prévue. Touche pour ouvrir le calendrier.</span><span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' 🎉' : ''}</span></button>`;
+  h += `<p class="sect">Cette semaine</p><button class="card stack" style="width:100%;text-align:left" data-act="tab" data-k="hist"><div class="week">${days.map(d => { const k = ymd(d); return `<div class="day ${doneDays.has(k) ? 'on' : planned.has(k) ? 'plan' : ''} ${k === t ? 'today' : ''}"><b>${'LMMJVSD'[(d.getDay() + 6) % 7]}</b><i>${doneDays.has(k) ? ICON.check.replace('<svg ', '<svg width="16" height="16" ') : ''}</i></div>`; }).join('')}</div><span class="xs soft">Vert = séance faite · corail = séance prévue. Touche pour ouvrir le calendrier.</span><span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' · atteint' : ''}</span></button>`;
   h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="flexpick"><span class="grow"><b>Souplesse · 10 min</b><br><span class="soft sm">Grand écart ou haut du corps, guidée</span></span><span class="chev">${ICON.chev}</span></button>`;
   const others = ps.filter(p => p.id !== sug?.id && !p.archived);
   if (others.length && !S.live) h += `<p class="sect">Ou une autre séance</p><div class="list">${others.map(p => `<button class="item" data-act="start" data-id="${esc(p.id)}"><span class="pdot" style="--pc:${pcol(p.id)}"></span><span class="grow"><b>${esc(p.name)}</b><br><span class="soft sm">${(p.items || []).length} exercices · ~${fmtDur(estMin(p))}</span></span><span class="tag">Commencer</span></button>`).join('')}</div>`;
@@ -1178,13 +1178,14 @@ function goalInfo(exId, g) {
 }
 function goalBox(exId, g, compact) {
   const gi = goalInfo(exId, g); if (!g && !gi.rec) return '';
-  const bar = g ? `<div class="bar" style="height:8px;margin-top:4px"><i style="width:${Math.round(gi.pct * 100)}%"></i></div>` : '';
-  return `<div class="stack" style="gap:3px;${compact ? '' : 'padding:10px 12px;border-radius:14px;background:var(--field)'}">${gi.rec ? `<span class="sm">🏆 <b>Record</b> ${esc(gi.rec)}</span>` : ''}${g ? `<span class="sm">🎯 <b>${esc(g.by || 'Objectif')}</b> ${esc(g.txt)}${gi.done ? ' 🎉' : ''}</span>${bar}<span class="xs soft">${gi.done ? 'Objectif atteint, bravo !' : 'Aujourd’hui : ' + esc(gi.curTxt || '–')}</span>` : ''}</div>`;
+  const lab = (t, c) => `<span class="xs" style="text-transform:uppercase;letter-spacing:.07em;font-weight:700;${c ? 'color:var(--acc)' : 'color:var(--soft)'}">${t}</span>`;
+  const bar = g ? `<div class="bar" style="height:6px;margin-top:6px"><i style="width:${Math.round(gi.pct * 100)}%"></i></div>` : '';
+  return `<div class="stack" style="gap:6px;${compact ? '' : 'padding:12px 14px;border-radius:14px;background:var(--field)'}">${gi.rec ? `<div class="stack" style="gap:1px">${lab('Record')}<span class="sm">${esc(gi.rec)}</span></div>` : ''}${g ? `<div class="stack" style="gap:1px">${lab('Objectif · ' + esc((g.by || '').toLowerCase()), 1)}<span class="sm" style="font-weight:600">${esc(g.txt)}</span></div>${bar}<div class="row between"><span class="xs soft">${gi.done ? 'Objectif atteint, bravo' : 'Aujourd’hui : ' + esc(gi.curTxt || '–')}</span><span class="xs soft">${Math.round(gi.pct * 100)} %</span></div>` : ''}</div>`;
 }
 const itemGoal = (pid, exId) => (pOf(pid)?.items || []).find(it => it.exId === exId)?.goal || null;
 function goalsCard(p) {
   const its = (p.items || []).filter(it => it.goal); if (!its.length) return '';
-  return `<div class="card stack" style="gap:12px;margin-bottom:16px"><h3 style="margin:0">Mes objectifs · ${esc(its[0].goal.by || '')}</h3>${its.map((it, k) => `<div class="stack" style="gap:2px">${k ? '<hr style="border:0;border-top:1px solid var(--line);margin:0 0 8px">' : ''}<b>${esc(exName(it.exId))}</b>${goalBox(it.exId, it.goal, true)}</div>`).join('')}</div>`;
+  return `<div class="card stack" style="gap:12px;margin-bottom:16px"><h3 style="margin:0">Mes objectifs · ${esc((its[0].goal.by || '').toLowerCase())}</h3>${its.map((it, k) => `<div class="stack" style="gap:2px">${k ? '<hr style="border:0;border-top:1px solid var(--line);margin:0 0 8px">' : ''}<b>${esc(exName(it.exId))}</b>${goalBox(it.exId, it.goal, true)}</div>`).join('')}</div>`;
 }
 function trendLists() {
   const ids = [...new Set(progs().filter(p => !p.archived).flatMap(p => (p.items || []).map(i => i.exId)))];
