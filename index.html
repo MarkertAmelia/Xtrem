@@ -725,7 +725,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '5f3986b7e2';
+const APP_VER = '10f53c652f';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1224,11 +1224,41 @@ function regularity() {
   return `<div class="card stack" style="gap:8px"><div class="row between"><h3>Ta régularité</h3><span class="xs soft">séances par ${monthly ? 'mois' : 'semaine'}</span></div><div class="pchips">${PERIODS.map(([k, l]) => `<button data-act="rper" data-v="${k}" aria-pressed="${per === k}">${l}</button>`).join('')}</div>${chart}<p class="xs soft" style="margin:0"><span class="pdot" style="--pc:var(--acc);display:inline-block;vertical-align:middle;margin-right:6px"></span>${monthly ? 'point plein = mois avec 8 séances ou plus (2 par semaine)' : 'point plein = semaine réussie (2 séances ou plus)'}</p><p class="sm soft" style="margin:0">Ce mois-ci : <b style="color:var(--ink)">${nM} séance${nM > 1 ? 's' : ''}</b>${good ? ` · <b style="color:var(--ink)">${good} semaine${good > 1 ? 's' : ''} réussie${good > 1 ? 's' : ''}</b>` : ''}${goodAll && !monthly ? ` · ${goodAll} sur la période` : ''}.</p></div>`;
 }
 const progSeg = () => `<div class="seg" role="group"><button data-act="psub" data-k="ex" aria-pressed="${S.psub !== 'body'}">Mes performances</button><button data-act="psub" data-k="body" aria-pressed="${S.psub === 'body'}">Mon corps</button></div>`;
+const EXPAL = [['#6E0F35', '#F4A6C1', '#B5179E', '#FF7A85', '#3D0A1F', '#C9A0B4'], ['#7A2E05', '#FDBA74', '#E8A317', '#B91C1C', '#3B1702', '#F59E7A'], ['#2E1065', '#C4B5FD', '#A21CAF', '#6366F1', '#4C1D95', '#E9A8F5'], ['#0B2A5B', '#93C5FD', '#0EA5E9', '#4338CA', '#06B6D4', '#1E3A8A']];
+const shade = (c, k) => k === 100 ? c : k < 0 ? `color-mix(in srgb, ${c} ${100 + k}%, #111)` : `color-mix(in srgb, ${c} ${k}%, #fff)`;
+function sesCharts() {
+  const ps = cur4().sort((a, b) => (a.order ?? 0) - (b.order ?? 0)); if (!ps.length) return '';
+  const pid = ps.some(p => p.id === S.pses) ? S.pses : ps[0].id, P = pOf(pid), col = pcol(pid);
+  const byId = {}; sessions().forEach(s => byId[s.id] = s);
+  const mine = sessions().filter(s => sesCol(s) === col).map(s => s.date).sort(), start = mine[0];
+  const per = S.psper || 'all', days = PERIODS.find(x => x[0] === per)[2]; let cut = start || '';
+  if (days) { const c = new Date(); c.setDate(c.getDate() - days); const cc = ymd(c); if (cc > cut) cut = cc; }
+  const ids = [...new Set((P.items || []).map(i => i.exId))];
+  const lines = ids.map((id, i) => ({ id, name: exName(id),  pts: histFor(id).filter(e => byId[e.sid] && sesCol(byId[e.sid]) === col && e.date >= cut).reverse().map(e => ({ d: e.date, v: maxKg(e) })).filter(x => x.v != null) })).filter(l => l.pts.length).map((l, i) => ({ ...l, col: i ? EXPAL[(P.order ?? 0) % 4][(i - 1) % 6] : col }));
+  const hi = lines.findIndex(l => l.id === S.pseX);
+  let h = `<p class="sect">Tes séances</p><div class="card stack" style="gap:10px;border-top:4px solid ${col}"><div class="pchips">${ps.map(p => `<button data-act="pses" data-v="${esc(p.id)}" aria-pressed="${p.id === pid}" style="${p.id === pid ? `background:${pcol(p.id)};border-color:${pcol(p.id)};color:#fff` : `color:${pcol(p.id)}`}">${esc(pshort(p.id))}</button>`).join('')}</div>`;
+  h += `<p class="xs soft" style="margin:0">${start ? `Depuis ta 1re séance ${esc(pshort(pid))} : ${esc(fmtDay(start))} ${start.slice(0, 4)} · ${mine.length} séance${mine.length > 1 ? 's' : ''}` : 'Pas encore de séance.'}</p><div class="pchips">${PERIODS.map(([k, l]) => `<button data-act="psper" data-v="${k}" aria-pressed="${per === k}">${l}</button>`).join('')}</div>`;
+  if (!lines.length) return h + `<p class="sm soft">Pas de charges notées sur cette période.</p></div>`;
+  const all = (hi >= 0 ? [lines[hi]] : lines).flatMap(l => l.pts), ts = all.map(x => parseYmd(x.d).getTime()), t0 = Math.min(...ts), t1 = Math.max(...ts), span = t1 - t0 || 1;
+  const vs = all.map(x => x.v), lo = Math.floor(Math.min(...vs) * .9), top = Math.ceil(Math.max(...vs)), rg = top - lo || 1;
+  const W = 340, H = 200, L = 34, R = 12, T = 12, B = 30, X = d => L + (parseYmd(d).getTime() - t0) / span * (W - L - R), Y = v => T + (1 - (v - lo) / rg) * (H - T - B);
+  const y0 = new Date(t0).getFullYear(), y1 = new Date(t1).getFullYear(); let yt = '';
+  for (let y = y0 + 1; y <= y1; y++) { const x = L + (new Date(y, 0, 1).getTime() - t0) / span * (W - L - R); yt += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--line)" stroke-dasharray="2 3"/>` + (x - L > 70 && W - R - x > 70 ? `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="var(--soft)">${y}</text>` : ''); }
+  const one = l => l.pts.length > 1 ? `<polyline points="${l.pts.map(x => X(x.d).toFixed(1) + ',' + Y(x.v).toFixed(1)).join(' ')}" fill="none" stroke="${l.col}" stroke-width="${hi >= 0 ? 3 : 2.2}" stroke-linejoin="round" stroke-linecap="round"/>` : '';
+  const dots = l => l.pts.map(x => `<circle cx="${X(x.d).toFixed(1)}" cy="${Y(x.v).toFixed(1)}" r="${l.pts.length > 30 ? 2 : 2.8}" fill="${l.col}"/>`).join('');
+  const lab = d => esc(fmtDay(d)) + ' ' + d.slice(0, 4), dmin = new Date(t0), dmax = new Date(t1);
+  let svg = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Évolution des charges, séance ${esc(pshort(pid))}">${yt}${[top, lo].map(y => `<line x1="${L}" x2="${W - R}" y1="${Y(y)}" y2="${Y(y)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(y) + 4}" text-anchor="end" font-size="11" fill="var(--soft)">${fmtKg(y)}</text>`).join('')}`;
+  if (hi < 0) lines.forEach(l => { svg += one(l) + dots(l); });
+  if (hi >= 0) svg += one(lines[hi]) + dots(lines[hi]);
+  svg += `<text x="${L}" y="${H - 8}" font-size="10.5" fill="var(--soft)">${lab(ymd(dmin))}</text><text x="${W - R}" y="${H - 8}" text-anchor="end" font-size="10.5" fill="var(--soft)">${lab(ymd(dmax))}</text></svg>`;
+  h += svg + `<div class="stack" style="gap:0">${lines.map((l, i) => { const f = l.pts[0], z = l.pts[l.pts.length - 1], d = z.v - f.v; return `<div class="row between regrow" style="gap:8px;${hi >= 0 && i !== hi ? 'opacity:.45' : ''}"><button class="row" style="gap:8px;border:0;background:none;padding:0;color:inherit;text-align:left;flex:1" data-act="pseX" data-v="${esc(l.id)}"><span class="pdot" style="--pc:${l.col}"></span><span class="sm"><b>${esc(l.name)}</b><br><span class="xs soft">${fmtKg(f.v)} → ${fmtKg(z.v)} kg</span></span></button><span class="sm" style="font-weight:700;color:${d > 0 ? col : 'var(--soft)'}">${d > 0 ? '+' : d < 0 ? '−' : ''}${d ? fmtKg(Math.abs(d)) + ' kg' : '='}</span><button class="link xs soft" data-act="pex" data-id="${esc(l.id)}" aria-label="Voir l'exercice">›</button></div>`; }).join('')}</div><p class="xs soft" style="margin:0">Touche un exercice pour le voir seul sur le graphique.</p></div>`;
+  return h;
+}
 function viewProg2() {
   if (S.pex) return progDetail(S.pex);
   if (S.psub === 'body') return header('Progrès') + progSeg() + viewBody();
   if (!S.recapPre) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); S.recapPre = d.getFullYear() + '-' + pad(d.getMonth() + 1); }
-  let h = header('Progrès') + progSeg() + regularity() + `<div style="margin-top:14px">${recapHtml(S.recapPre)}</div>`;
+  let h = header('Progrès') + progSeg() + regularity() + sesCharts() + `<div style="margin-top:14px">${recapHtml(S.recapPre)}</div>`;
   const rl = readyList();
   h += `<p class="sect">Prête à monter ?</p>` + (rl.length ? `<div class="card" style="padding:0">${rl.map(x => `<button class="hrow" style="width:100%;text-align:left" data-act="pex" data-id="${esc(x.id)}"><span class="row" style="gap:8px"><span class="pdot" style="--pc:${pcol(x.pid)}"></span><b>${esc(exName(x.id))}</b></span><span class="sm">${esc(readyTxt(x.r))}</span><span class="xs soft">${x.r.easy ? '2 fois de suite au haut de ta fourchette, et « trop facile » la dernière fois' : READY_N + ' fois de suite au haut de ta fourchette (' + x.it.repsMax + ' reps)'}. Juste une idée, à toi de voir.</span></button>`).join('')}</div>` : `<div class="hint">Quand tu feras ${READY_N} fois de suite le haut de ta fourchette de reps sur un exercice, il apparaîtra ici.</div>`);
   const tr = trendLists();
@@ -1483,6 +1513,9 @@ function onClick(ev) {
     case 'pper': S.pper = b.dataset.v; S.cpt = null; render(); break;
     case 'psub': S.psub = b.dataset.k; render(); break;
     case 'bper': S.bper = b.dataset.v; S.cpt = null; render(); break;
+    case 'pses': S.pses = b.dataset.v; S.pseX = null; render(); break;
+    case 'psper': S.psper = b.dataset.v; render(); break;
+    case 'pseX': S.pseX = S.pseX === b.dataset.v ? null : b.dataset.v; render(); break;
     case 'rper': S.rper = b.dataset.v; S.cpt = null; render(); break;
     case 'cpt': { const r = b.getBoundingClientRect(), xs = b.dataset.xs.split(',').map(Number), bx = +b.getAttribute('x'), bw = +b.getAttribute('width'), x = bx + (ev.clientX - r.left) / r.width * bw; let bi = 0; xs.forEach((v, i) => { if (Math.abs(v - x) < Math.abs(xs[bi] - x)) bi = i; }); S.cpt = S.cpt && S.cpt.k === b.dataset.k && S.cpt.i === bi ? null : { k: b.dataset.k, i: bi }; render(); break; }
     case 'bwadd': { const d = $('#bdate')?.value, k = num($('#bkg')?.value); if (!d || k == null || k < 25 || k > 250) { toast('Indique une date et un poids.'); break; } const idb = 'd_' + d, cur = S.data.body?.[idb] || { date: d }; put('body', idb, { ...structuredClone(cur), date: d, kg: k }); render(); toast('Pesée ajoutée.'); break; }
