@@ -344,7 +344,7 @@ const setsTxt = e => {
   const reps = same ? d.length + '×' + rr[0] : d.some(t => t.reps != null) ? rr.map(r => r ?? '–').join(', ') + ' reps' : d.length + ' séries';
   return [load, reps].filter(Boolean).join(' · ');
 };
-const tgt = it => (it.sets || '?') + ' × ' + (it.repsMin && it.repsMax && it.repsMin !== it.repsMax ? it.repsMin + '-' + it.repsMax : (it.repsMin || it.repsMax || '?'));
+const tgt = it => it.repsTxt ? (it.sets || '?') + ' × ' + it.repsTxt : (it.sets || '?') + ' × ' + (it.repsMin && it.repsMax && it.repsMin !== it.repsMax ? it.repsMin + '-' + it.repsMax : (it.repsMin || it.repsMax || '?'));
 const estMin = p => p.duration || 60;
 const fmtDur = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + pad(m % 60) : '');
 const RESTS = [60, 75, 90, 105, 120];
@@ -693,7 +693,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = 'dddac738a7';
+const APP_VER = '253ed190d5';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1008,7 +1008,7 @@ const shortItems = p => (p.items || []).filter(i => !i.optional && !i.group).sli
 function planCard(p) {
   const items = p.items || [], lastS = sessions().find(s => s.programId === p.id);
   const rows = items.map((it, i) => {
-    const l = lastFor(it.exId, null, p.id), ld = l ? loadTxt(l) : '';
+    const l = inProgs(it.exId).length > 1 ? lastFor(it.exId, null, p.id) : (lastFor(it.exId) || lastFor(it.exId, null, p.id)), ld = l ? loadTxt(l) : '';
     const linked = it.group && i > 0 && items[i - 1].group === it.group;
     const extra = [it.group ? 'superset ' + it.group : '', it.optional ? 'facultatif' : '', it.note || ''].filter(Boolean).join(' · ');
     return `<div class="xr ${linked ? 'ss' : ''}"><span class="nm">${esc(exName(it.exId))}</span><span class="ld">${esc(ld || '–')}${l ? `<small>le ${esc(fmtDay(l.date))}</small>` : ''}</span><span class="sc">${esc(tgt(it))}${extra ? ' · ' + esc(extra) : ''}</span>${it.goal ? `<span class="gl">Objectif ${esc((it.goal.by || '').toLowerCase())} · ${esc(it.goal.txt)}</span>` : ''}</div>`;
@@ -1246,8 +1246,8 @@ function goalInfo(exId, g) {
 function goalBox(exId, g, compact) {
   const gi = goalInfo(exId, g); if (!g && !gi.rec) return '';
   const lab = (t, c) => `<span class="xs" style="text-transform:uppercase;letter-spacing:.07em;font-weight:700;${c ? 'color:var(--acc)' : 'color:var(--soft)'}">${t}</span>`;
-  const bar = g ? `<div class="bar" style="height:6px;margin-top:6px"><i style="width:${Math.round(gi.pct * 100)}%"></i></div>` : '';
-  return `<div class="stack" style="gap:6px;${compact ? '' : 'padding:12px 14px;border-radius:14px;background:var(--field)'}">${gi.rec ? `<div class="stack" style="gap:1px">${lab('Record')}<span class="sm">${esc(gi.rec)}</span></div>` : ''}${g ? `<div class="stack" style="gap:1px">${lab('Objectif · ' + esc((g.by || '').toLowerCase()), 1)}<span class="sm" style="font-weight:600">${esc(g.txt)}</span>${g.bonus ? `<span class="xs soft">Bonus : ${esc(g.bonus)}</span>` : ''}</div>${bar}<div class="row between"><span class="xs soft">${gi.done ? 'Objectif atteint, bravo' : 'Aujourd’hui : ' + esc(gi.curTxt || '–')}</span><span class="xs soft">${Math.round(gi.pct * 100)} %</span></div>` : ''}</div>`;
+  const bar = g && g.to != null ? `<div class="bar" style="height:6px;margin-top:6px"><i style="width:${Math.round(gi.pct * 100)}%"></i></div>` : '';
+  return `<div class="stack" style="gap:6px;${compact ? '' : 'padding:12px 14px;border-radius:14px;background:var(--field)'}">${gi.rec ? `<div class="stack" style="gap:1px">${lab('Record')}<span class="sm">${esc(gi.rec)}</span></div>` : ''}${g ? `<div class="stack" style="gap:1px">${lab('Objectif · ' + esc((g.by || '').toLowerCase()), 1)}<span class="sm" style="font-weight:600">${esc(g.txt)}</span>${g.bonus ? `<span class="xs soft">Bonus : ${esc(g.bonus)}</span>` : ''}</div>${bar}<div class="row between"><span class="xs soft">${gi.done ? 'Objectif atteint, bravo' : 'Aujourd’hui : ' + esc(gi.curTxt || '–')}</span>${g.to != null ? `<span class="xs soft">${Math.round(gi.pct * 100)} %</span>` : ''}</div>` : ''}</div>`;
 }
 const itemGoal = (pid, exId) => (pOf(pid)?.items || []).find(it => it.exId === exId)?.goal || null;
 function goalsCard(p) {
@@ -1301,7 +1301,7 @@ function mkLiveEx(it, pid) {
   const ld = last ? last.sets.filter(t => t.done) : [];
   const base = { kg: ex.defKg ?? null, reps: it.repsMax || it.repsMin || null, assist: ex.defAssist || '' };
   const sets = [...Array(n)].map((_, i) => { const l = ld[i] || ld[ld.length - 1]; return { kg: l ? l.kg ?? null : base.kg, reps: l ? l.reps ?? base.reps : base.reps, assist: l ? l.assist || '' : base.assist, done: false }; });
-  const target = n + ' × ' + (it.repsMin && it.repsMax && it.repsMin !== it.repsMax ? it.repsMin + '-' + it.repsMax : (it.repsMin || it.repsMax || '?'));
+  const target = it.repsTxt ? n + ' × ' + it.repsTxt : n + ' × ' + (it.repsMin && it.repsMax && it.repsMin !== it.repsMax ? it.repsMin + '-' + it.repsMax : (it.repsMin || it.repsMax || '?'));
   return { exId: it.exId, name: ex.name || 'Exercice', type: ex.type || 'kg', unit: ex.unit || '', rest: +it.rest || 0, group: it.group || '', optional: !!it.optional, target, sets, feel: '', note: '', nextNote: '', skipped: false, repsAt: (() => { const m = {}; histFor(it.exId).forEach(h => (h.sets || []).forEach(t => { if (t.done && t.kg != null && t.reps != null) m[t.kg] = Math.max(m[t.kg] || 0, t.reps); })); return m; })(), ready: (() => { const r = it.repsMax && readyFor(it.exId, it); return r ? readyTxt(r) : ''; })(), itemNote: it.note || '', item: { ...it }, hist: histFor(it.exId, 4).map(h => ({ date: h.date, txt: setsTxt(h) })).filter(h => h.txt).slice(0, 3), last: last ? { date: last.date, txt: setsTxt(last), nextNote: last.nextNote || '' } : null, best: bestKg(it.exId) };
 }
 function setRows(e, x, curIdx) {
