@@ -693,7 +693,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '253ed190d5';
+const APP_VER = '74d4e32247';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -989,7 +989,7 @@ function viewToday() {
   h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="flexpick"><span class="grow"><b>Souplesse · 10 min</b><br><span class="soft sm">Grand écart ou haut du corps, guidée</span></span><span class="chev">${ICON.chev}</span></button>`;
   const others = ps.filter(p => p.id !== sug?.id && !p.archived);
   if (false) h += `<p class="sect">Ou une autre séance</p><div class="list">${others.map(p => `<button class="item" data-act="start" data-id="${esc(p.id)}"><span class="pdot" style="--pc:${pcol(p.id)}"></span><span class="grow"><b>${esc(p.name)}</b><br><span class="soft sm">${(p.items || []).length} exercices · ~${fmtDur(estMin(p))}</span></span><span class="tag">Commencer</span></button>`).join('')}</div>`;
-  if (ss[0]) h += `<p class="sect">Dernière séance</p><button class="list item" style="border:1px solid var(--line)" data-act="openses" data-id="${esc(ss[0].id)}"><span class="pdot" style="--pc:${pcol(ss[0].programId)}"></span><span class="grow"><b>${esc(ss[0].programName)}</b>${ss[0].mood ? ' ' + moodIc(ss[0].mood) : ''}<br><span class="soft sm">${esc(fmtDay(ss[0].date))}${ss[0].conclusion ? ' · ' + esc(ss[0].conclusion.slice(0, 60)) : ''}</span></span><span class="chev">${ICON.chev}</span></button>`;
+  if (false) h += `<p class="sect">Dernière séance</p><button class="list item" style="border:1px solid var(--line)" data-act="openses" data-id="${esc(ss[0].id)}"><span class="pdot" style="--pc:${pcol(ss[0].programId)}"></span><span class="grow"><b>${esc(ss[0].programName)}</b>${ss[0].mood ? ' ' + moodIc(ss[0].mood) : ''}<br><span class="soft sm">${esc(fmtDay(ss[0].date))}${ss[0].conclusion ? ' · ' + esc(ss[0].conclusion.slice(0, 60)) : ''}</span></span><span class="chev">${ICON.chev}</span></button>`;
   return h;
 }
 function viewPlans() {
