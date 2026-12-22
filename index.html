@@ -783,7 +783,7 @@ async function xKeySave() {
   LS.set('xkey', code); render(); toast('C’est enregistré. Claude peut maintenant mettre ton appli à jour tout seul.'); pullUpdates();
 }
 /* mises à jour de données envoyées par Claude (fichier chiffré maj.enc, appliquées une seule fois chacune) */
-const APP_VER = '7bba0018d0';
+const APP_VER = '824f1e2c16';
 async function checkVersion() {
   if (!IS_APP || APP_VER.startsWith('__')) return;
   try { const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1081,7 +1081,7 @@ function viewToday() {
   if (today.getDate() <= 7) { const pd = new Date(today.getFullYear(), today.getMonth() - 1, 1), pp = pd.getFullYear() + '-' + pad(pd.getMonth() + 1); if (plan().recapSeen !== pp && ss.some(s => s.date.startsWith(pp))) h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="wrapme" data-v="${pp}"><span class="grow"><b>Ton bilan de ${esc(pd.toLocaleDateString('fr-FR', { month: 'long' }))} est prêt</b><br><span class="soft sm">Tes séances, tes records et ta régularité du mois.</span></span><span class="chev">${ICON.chev}</span></button>`; }
   if (IS_APP && ss.length && !LS.get('xkey', null)) h += `<p class="sect">À faire une seule fois</p><div class="card stack" style="gap:8px;border:2px solid var(--acc)"><h3 style="margin:0">Ton code Claude</h3><p class="soft sm">Tape ton code pour que Claude puisse mettre ton appli à jour tout seul.</p><input id="xkeyin" class="t" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Code" style="text-transform:uppercase;letter-spacing:.08em"><button class="btn pri full" data-act="xkeysave">Enregistrer le code</button></div>`;
   if (IS_APP && ss.length && LS.get('xkey', null) && !LS.get('bkey', null)) h += `<p class="sect">À faire une seule fois</p><div class="card stack" style="gap:8px"><h3 style="margin:0">Active ta sauvegarde</h3><p class="soft sm">Colle ta clé GitHub : tes données seront sauvegardées toutes seules.</p><input id="bkin" class="t" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" placeholder="github_pat_…"><button class="btn pri full" data-act="bksave">Activer la sauvegarde</button></div>`;
-  h += `<p class="sect">Cette semaine</p><div class="card stack" style="gap:12px">${weekStrip(days, fc)}<span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' · atteint' : ''}</span><span class="xs soft">Vert = faite · corail = prévue. Touche un jour pour prévoir une séance, la changer ou la cocher.</span><button class="link sm" data-act="tab" data-k="hist" style="align-self:flex-start">Voir le calendrier du mois</button></div>` + defiHtml();
+  h += `<p class="sect">Cette semaine</p><div class="card stack" style="gap:12px">${weekStrip(days, fc)}<span class="sm" style="font-weight:700">${weekDone()} sur ${weekGoal()} cette semaine${weekDone() >= weekGoal() ? ' · atteint' : ''}</span><span class="xs soft">Vert = faite · corail = prévue. Touche un jour pour prévoir une séance, la changer ou la cocher.</span><button class="link sm" data-act="tab" data-k="hist" style="align-self:flex-start">Voir le calendrier du mois</button></div>` + defiHtml() + souvenirHtml();
   h += `<button class="item card" style="width:100%;margin-top:14px;text-align:left" data-act="flexpick"><span class="grow"><b>Souplesse · 10 min</b><br><span class="soft sm">Grand écart ou haut du corps, guidée</span></span><span class="chev">${ICON.chev}</span></button>`;
   const others = ps.filter(p => p.id !== sug?.id && !p.archived);
   if (false) h += `<p class="sect">Ou une autre séance</p><div class="list">${others.map(p => `<button class="item" data-act="start" data-id="${esc(p.id)}"><span class="pdot" style="--pc:${pcol(p.id)}"></span><span class="grow"><b>${esc(p.name)}</b><br><span class="soft sm">${(p.items || []).length} exercices · ~${fmtDur(estMin(p))}</span></span><span class="tag">Commencer</span></button>`).join('')}</div>`;
@@ -1337,6 +1337,20 @@ function goalsPage() {
   let h = header('Objectifs de fin mars', true);
   gr.forEach(x => { h += `<div class="card stack" style="gap:14px;margin-bottom:14px;border-top:4px solid ${x.col}">${capLab(esc(pshort(x.p.id)), x.col)}${x.items.map(i => `<button class="stack" style="gap:5px;border:0;background:none;padding:0;text-align:left;color:inherit;width:100%" data-act="pex" data-id="${esc(i.id)}"><div class="row between" style="gap:10px"><b class="sm">${esc(i.name)}</b><span class="sm" style="font-weight:700;color:${i.done ? x.col : 'var(--ink)'}">${i.kg ? (i.done ? 'atteint' : i.cur != null ? 'plus que ' + fmtKg(Math.round((i.g.to - i.cur) * 10) / 10) + ' kg' : '') : esc(i.g.txt || '')}</span></div>${i.kg ? `<div class="bar" style="height:6px"><i style="width:${Math.round((i.pct || 0) * 100)}%;height:6px;background:${x.col}"></i></div><span class="xs soft">${i.cur != null ? fmtKg(i.cur) + ' kg la dernière fois · ' : ''}objectif ${fmtKg(i.g.to)} kg${i.g.bonus ? ' · bonus ' + esc(i.g.bonus) : ''}</span>${(() => { const pj = !i.done && projFor(i.id, i.g); return pj ? `<span class="xs" style="color:${x.col};font-weight:600">${pj.ahead ? 'En avance : à ton rythme, environ ' + fmtKg(pj.v) + ' kg fin mars' : 'Pour y arriver : environ +' + fmtKg(pj.perMonth) + ' kg par mois'}</span>` : ''; })()}` : `<span class="xs soft">${i.g.metric === 'kg' ? 'objectif à fixer' : 'objectif sans charge, à juger par toi'}</span>`}</button>`).join('')}</div>`; });
   return h;
+}
+function souvenirHtml() {
+  const now = new Date(), ss = sessions();
+  for (const yrs of [1, 2, 3]) {
+    const t = new Date(now.getFullYear() - yrs, now.getMonth(), now.getDate()); let best = null, bd = 99;
+    for (const s of ss) { const dd = Math.abs((parseYmd(s.date) - t) / 864e5); if (dd <= 3.5 && dd < bd && (s.exercises || []).some(e => maxKg(e) != null)) { best = s; bd = dd; } }
+    if (!best) continue;
+    const rows = best.exercises.filter(e => maxKg(e) != null).map(e => { const sr = series(e.exId); return { id: e.exId, then: maxKg(e), cur: sr.length ? sr[sr.length - 1].v : null, u: (S.data.exercises[e.exId] || {}).unit === 'hand' ? ' par main' : '' }; });
+    const r = rows.filter(x => x.cur != null && x.cur > x.then).sort((a, b) => (b.cur - b.then) / b.then - (a.cur - a.then) / a.then)[0] || rows[0];
+    const txt = r.cur != null && r.cur > r.then ? `${fmtKg(r.then)} kg${r.u} ce jour-là, ${fmtKg(r.cur)} kg aujourd’hui` : `${fmtKg(r.then)} kg${r.u} ce jour-là`;
+    const c0 = sesCol(best), c = c0 === SES_Y ? '#C28A00' : c0;
+    return `<button class="stack" data-act="openses" data-id="${esc(best.id)}" style="gap:3px;margin-top:14px;padding:10px 14px;border:0;border-left:3px solid ${c};border-radius:4px 14px 14px 4px;background:color-mix(in srgb,${c} 10%,transparent);text-align:left;color:inherit;width:100%"><div class="row between">${capLab(yrs === 1 ? 'Il y a un an' : 'Il y a ' + yrs + ' ans', c)}<span class="xs" style="color:${c};font-weight:600">${esc(fmtDay(best.date))} ${best.date.slice(0, 4)}</span></div><span class="sm"><b style="color:${c}">${esc(exName(r.id))}</b> · ${txt}</span></button>`;
+  }
+  return '';
 }
 function defiHtml() {
   const d = new Date(), pre = ymd(d).slice(0, 7), nDays = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), goal = Math.round(weekGoal() * nDays / 7), n = sessions().filter(s => s.date.startsWith(pre)).length, ok = n >= goal;

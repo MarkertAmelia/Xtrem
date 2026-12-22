@@ -1,5 +1,5 @@
-// Xtrem : ouverture sans réseau. Version 7bba0018d0
-const C = 'xtrem-7bba0018d0';
+// Xtrem : ouverture sans réseau. Version 824f1e2c16
+const C = 'xtrem-824f1e2c16';
 const FILES = ['./', './index.html', './manifest.webmanifest', './manrope.woff2', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
